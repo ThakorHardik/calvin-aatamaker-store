@@ -1,138 +1,118 @@
-import Link from "next/link";
 import {
   ArrowRight,
-  CheckCircle2,
   ClipboardList,
+  Sliders,
+  Play,
+  CheckCircle2,
   PackageCheck,
-  Wheat,
+  Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 
 interface HomepageHowItWorksProps {
   content?: Record<string, unknown>;
 }
 
-const defaultSteps = [
-  {
-    number: "01",
-    icon: ClipboardList,
-    title: "Explore the collection",
-    description:
-      "Compare the available Aatamaker models and review their features, dimensions and product details.",
-  },
-  {
-    number: "02",
-    icon: CheckCircle2,
-    title: "Choose what suits your home",
-    description:
-      "Review the available options, check stock and select the product that fits your needs.",
-  },
-  {
-    number: "03",
-    icon: PackageCheck,
-    title: "Continue to checkout",
-    description:
-      "Review your selection and enter your delivery details before placing your order.",
-  },
-];
+type StepItem = {
+  step: string;
+  title: string;
+  desc: string;
+  isEnabled?: boolean;
+  is_enabled?: boolean;
+};
 
-export default function HomepageHowItWorks({ content }: HomepageHowItWorksProps = {}) {
-  const icons = [Wheat, ClipboardList, CheckCircle2, PackageCheck];
-  const customSteps: Array<{ number: string; icon: typeof ClipboardList; title: string; description: string }> = [];
+export default function HomepageHowItWorks({
+  content,
+}: HomepageHowItWorksProps = {}) {
+  const heading =
+    typeof content?.headline === "string" && content.headline.trim().length > 0
+      ? content.headline
+      : "Fresh Atta in 3 Easy Steps";
 
-  if (content) {
-    for (let i = 1; i <= 4; i++) {
-      const t = content[`step${i}_title`];
-      const d = content[`step${i}_desc`];
-      if (typeof t === "string" && t.trim().length > 0) {
-        customSteps.push({
-          number: `0${i}`,
-          icon: icons[(i - 1) % icons.length],
-          title: t.trim(),
-          description: typeof d === "string" ? d.trim() : "",
-        });
-      }
-    }
-  }
+  const subtitle =
+    typeof content?.subtitle === "string" && content.subtitle.trim().length > 0
+      ? content.subtitle
+      : "Grind wheat, bajra, jowar, rice, dal, and spices in under 5 minutes.";
 
-  const steps = customSteps.length > 0 ? customSteps : defaultSteps;
+  const rawSteps = (content?.steps as StepItem[] | undefined) || [];
+  const steps: StepItem[] =
+    Array.isArray(rawSteps) && rawSteps.length > 0
+      ? rawSteps.filter((s) => s.isEnabled !== false && s.is_enabled !== false && Boolean(s?.title?.trim()))
+      : [
+          {
+            step: "1",
+            title: "Pour Grain",
+            desc: "Fill hopper with your preferred grain or pulse.",
+          },
+          {
+            step: "2",
+            title: "Choose Fineness",
+            desc: "Select from included stainless-steel sieves.",
+          },
+          {
+            step: "3",
+            title: "Press Start",
+            desc: "Collect stone-ground unadulterated flour in minutes.",
+          },
+        ];
+
+  const icons: LucideIcon[] = [ClipboardList, Sliders, Play, CheckCircle2, PackageCheck, Sparkles];
 
   return (
     <section
       id="how-it-works"
-      className="relative overflow-hidden border-b border-[#EAE3D8] bg-[#FAF7F2] px-5 py-16 sm:py-20 lg:py-24"
+      className="relative z-10 border-b border-[#EAE3D8] bg-white px-5 py-14 sm:py-20"
+      aria-labelledby="how-it-works-heading"
     >
-      <div className="mx-auto max-w-7xl">
-        <div className="grid gap-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-end">
-          <div>
-            <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-[#BD2031]">
-              <span className="h-px w-8 bg-[#BD2031]" />
-              SIMPLE BY DESIGN
-            </div>
-
-            <h2 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#141211] sm:text-4xl lg:text-5xl">
-              Your next kitchen essential,
-              <br />
-              <span className="font-normal italic text-[#BD2031]">made simple.</span>
-            </h2>
-
-            <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#5E5854] sm:text-base">
-              From exploring the collection to reviewing your order, find the
-              product information you need at every step.
-            </p>
-
-            <Link
-              href="/products"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#141211] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#BD2031]"
-            >
-              <span>Explore Aatamakers</span>
-              <ArrowRight size={17} />
-            </Link>
-          </div>
-
-          <div className="border-t border-[#EAE3D8]">
-            {steps.map((step) => {
-              const Icon = step.icon;
-
-              return (
-                <article
-                  key={step.number}
-                  className="grid grid-cols-[48px_1fr] gap-4 border-b border-[#EAE3D8] py-6 sm:grid-cols-[56px_1fr] sm:gap-5 sm:py-7"
-                >
-                  <div className="pt-1">
-                    <span className="inline-block rounded-md bg-[#141211] px-2 py-0.5 text-[11px] font-bold tracking-wider text-[#D9B88F]">
-                      {step.number}
-                    </span>
-                  </div>
-
-                  <div className="flex gap-4 sm:gap-5">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#EAE3D8] bg-white text-[#BD2031] shadow-[0_1px_3px_rgba(20,18,17,0.04)] sm:h-12 sm:w-12">
-                      <Icon size={20} strokeWidth={1.7} />
-                    </span>
-
-                    <div className="flex-1">
-                      <h3 className="font-display text-base font-bold tracking-tight text-[#141211] sm:text-lg">
-                        {step.title}
-                      </h3>
-
-                      <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[#5E5854] sm:text-sm">
-                        {step.description}
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+      <div className="mx-auto max-w-6xl">
+        {/* Section Heading */}
+        <div className="text-center">
+          <h2
+            id="how-it-works-heading"
+            className="font-display text-2xl font-bold tracking-tight text-[#141211] sm:text-3xl lg:text-4xl"
+          >
+            {heading}
+          </h2>
+          <p className="mx-auto mt-2 max-w-lg text-xs text-[#5E5854] sm:text-sm">
+            {subtitle}
+          </p>
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE3D8] pt-5 text-xs text-[#8A827D]">
-          <span className="font-medium tracking-wide">CALVIN AATAMAKER · DESIGNED FOR EVERYDAY KITCHENS</span>
-          <a
-            href="#top"
-            className="font-semibold text-[#141211] transition-colors hover:text-[#BD2031]"
-          >
-            Back to the top ↑
-          </a>
+        {/* Dynamic Process Steps */}
+        <div className={`mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 ${steps.length === 3 ? "lg:grid-cols-3" : steps.length <= 2 ? "lg:grid-cols-2" : "lg:grid-cols-4"} justify-center`}>
+          {steps.map((step, idx) => {
+            const Icon = icons[idx % icons.length];
+            return (
+              <div
+                key={`${step.title}-${idx}`}
+                className="relative flex flex-col items-center text-center p-4 rounded-2xl transition-all hover:bg-[#FAF7F2]"
+              >
+                {/* Connecting arrow indicator for desktop */}
+                {idx < steps.length - 1 && (
+                  <div className="hidden lg:block absolute -right-3 top-10 text-[#D9D2C7]">
+                    <ArrowRight size={20} strokeWidth={1.5} />
+                  </div>
+                )}
+
+                {/* Circular Icon in Soft Pink/Red Container */}
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE8EA] text-[#BD2031] shadow-2xs">
+                  <Icon size={24} strokeWidth={2} />
+                </div>
+
+                <div className="mt-3 text-[11px] font-bold uppercase tracking-wider text-[#BD2031]">
+                  Step {step.step || idx + 1}
+                </div>
+
+                <h3 className="mt-1 font-display text-base font-bold text-[#141211]">
+                  {step.title}
+                </h3>
+
+                <p className="mt-2 text-xs leading-relaxed text-[#5E5854]">
+                  {step.desc}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

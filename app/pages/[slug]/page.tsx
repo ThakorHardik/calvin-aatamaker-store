@@ -151,6 +151,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description:
       page.meta_description ||
       `Official ${page.title} information for Calvin domestic flour mills.`,
+    openGraph: {
+      title: page.meta_title || `${page.title} | Calvin Aatamaker`,
+      description:
+        page.meta_description ||
+        `Official ${page.title} information for Calvin domestic flour mills.`,
+      type: "website",
+    },
   };
 }
 

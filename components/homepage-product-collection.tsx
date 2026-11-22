@@ -1,18 +1,14 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowDownRight,
   ArrowRight,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Package,
-  Plus,
-  Search,
+  ShoppingBag,
   Sparkles,
+  Wheat,
 } from "lucide-react";
 import { generateCartItemId, readSavedCart, saveCart } from "@/lib/cart";
 import type { CartItem } from "@/types/cart";
@@ -48,6 +44,7 @@ export type RealCategory = {
 type HomepageProductCollectionProps = {
   products: RealProduct[];
   categories: RealCategory[];
+  content?: Record<string, unknown>;
 };
 
 function formatINR(value: number) {
@@ -58,225 +55,36 @@ function formatINR(value: number) {
   }).format(value);
 }
 
-/**
- * Interactive Product Card Gallery with progressive angle hover,
- * touch swipe support, and smooth crossfades.
- */
-function ProductCardGallery({
-  product,
-}: {
-  product: RealProduct;
-}) {
-  const galleryImages = useMemo(() => {
-    if (product.images && product.images.length > 0) {
-      return product.images;
-    }
-    return [product.image];
-  }, [product.images, product.image]);
-
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
-  const touchStartX = useRef<number | null>(null);
-
-  // Auto-cycle through gallery images progressively while hovered
-  useEffect(() => {
-    if (!isHovered || galleryImages.length <= 1) return;
-
-    const interval = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % galleryImages.length);
-    }, 1800);
-
-    return () => clearInterval(interval);
-  }, [isHovered, galleryImages.length]);
-
-  // Handle cursor scrubbing across horizontal slices of the card
-  function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (galleryImages.length <= 1) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const segment = Math.min(
-      galleryImages.length - 1,
-      Math.max(0, Math.floor((x / rect.width) * galleryImages.length))
-    );
-    if (segment !== activeIdx) {
-      setActiveIdx(segment);
-    }
-  }
-
-  // Handle pointer enter/leave
-  function handleMouseEnter() {
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
-    setActiveIdx(0); // Return to primary product image
-  }
-
-  // Touch swipe support for mobile
-  function handleTouchStart(e: React.TouchEvent<HTMLDivElement>) {
-    touchStartX.current = e.touches[0].clientX;
-  }
-
-  function handleTouchEnd(e: React.TouchEvent<HTMLDivElement>) {
-    if (touchStartX.current === null || galleryImages.length <= 1) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(deltaX) > 40) {
-      if (deltaX > 0) {
-        // Swiped right -> previous image
-        setActiveIdx((prev) => (prev > 0 ? prev - 1 : galleryImages.length - 1));
-      } else {
-        // Swiped left -> next image
-        setActiveIdx((prev) => (prev + 1) % galleryImages.length);
-      }
-    }
-    touchStartX.current = null;
-  }
-
-  return (
-    <div
-      className="relative block aspect-[4/3] w-full overflow-hidden bg-[#FAF8F5] select-none"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onMouseMove={handleMouseMove}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-    >
-      {/* Product Status Badges (Top Left) */}
-      <div className="absolute left-3.5 top-3.5 z-20 flex flex-wrap gap-1.5 pointer-events-none">
-        {product.is_featured && (
-          <span className="rounded-full bg-[#141211] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
-            Featured
-          </span>
-        )}
-        {product.is_customisable && (
-          <span className="rounded-full border border-[#D9B88F] bg-[#FAF2E8] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8C6239] shadow-xs">
-            Customisable
-          </span>
-        )}
-      </div>
-
-      {/* Multi-angle Indicator Badge (Top Right) */}
-      {galleryImages.length > 1 && (
-        <div className="absolute right-3.5 top-3.5 z-20 rounded-full border border-[#EAE3D8] bg-white/90 backdrop-blur-xs px-2 py-0.5 text-[10px] font-bold text-[#5E5854] shadow-xs pointer-events-none transition-opacity duration-200">
-          <span>
-            {activeIdx + 1} / {galleryImages.length}
-          </span>
-        </div>
-      )}
-
-      {/* Stacked Images for Smooth Crossfade */}
-      <Link
-        href={`/products/${product.slug}`}
-        aria-label={`View ${product.name} details`}
-        className="block h-full w-full"
-      >
-        {galleryImages.map((src, idx) => (
-          <div
-            key={`${src}-${idx}`}
-            className={`absolute inset-0 transition-opacity duration-300 ease-out ${
-              idx === activeIdx
-                ? "opacity-100 z-10"
-                : "opacity-0 z-0 pointer-events-none"
-            }`}
-          >
-            <Image
-              src={src}
-              alt={`${product.name} view ${idx + 1}`}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              className="object-contain p-6 sm:p-8 transition-transform duration-500 ease-out group-hover:scale-105"
-              priority={idx === 0}
-            />
-          </div>
-        ))}
-      </Link>
-
-      {/* Touch/Hover Navigation Arrows (for multiple images) */}
-      {galleryImages.length > 1 && (
-        <>
-          <button
-            type="button"
-            aria-label="Previous angle"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setActiveIdx((prev) =>
-                prev > 0 ? prev - 1 : galleryImages.length - 1
-              );
-            }}
-            className="absolute left-2 top-1/2 -translate-y-1/2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#141211] shadow-md transition hover:bg-white active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <ChevronLeft size={16} />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Next angle"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setActiveIdx((prev) => (prev + 1) % galleryImages.length);
-            }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#141211] shadow-md transition hover:bg-white active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <ChevronRight size={16} />
-          </button>
-
-          {/* Discreet Position Indicator Dots (Bottom Center) */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1 rounded-full bg-white/80 backdrop-blur-xs shadow-xs pointer-events-none">
-            {galleryImages.map((_, dotIdx) => (
-              <span
-                key={dotIdx}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  dotIdx === activeIdx
-                    ? "w-4 bg-[#141211]"
-                    : "w-1.5 bg-[#DED6CB]"
-                }`}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* Arrow Down-Right Action Link Icon */}
-      <span className="absolute bottom-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] bg-white text-[#141211] shadow-sm transition-all duration-200 group-hover:border-[#BD2031] group-hover:bg-[#BD2031] group-hover:text-white pointer-events-none">
-        <ArrowDownRight size={17} />
-      </span>
-    </div>
-  );
-}
-
 export default function HomepageProductCollection({
   products,
-  categories,
+  content,
 }: HomepageProductCollectionProps) {
-  const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Filter products based on active category and search
-  const visibleProducts = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+  const sectionTitle =
+    typeof content?.title === "string" && content.title.trim().length > 0
+      ? content.title
+      : "Best Sellers";
 
-    return products.filter((product) => {
-      const searchableText = `${product.name} ${product.category_name ?? ""} ${
-        product.description
-      } ${product.sku ?? ""}`.toLowerCase();
+  const cardHeadline =
+    typeof content?.headline === "string" && content.headline.trim().length > 0
+      ? content.headline
+      : "Premium Quality for a Healthier Life";
 
-      const matchesQuery =
-        !normalizedQuery || searchableText.includes(normalizedQuery);
+  const cardSubtitle =
+    typeof content?.subtitle === "string" && content.subtitle.trim().length > 0
+      ? content.subtitle
+      : "Experience the perfect blend of tradition and technology. Daily cold-stone grinding ensures fresh atta with all natural bran, germ and nutrients intact.";
 
-      const matchesCategory =
-        activeCategory === "all" ||
-        (activeCategory === "customisable"
-          ? product.is_customisable
-          : product.category_id === activeCategory ||
-            product.category_slug === activeCategory);
+  const ctaText =
+    typeof content?.ctaText === "string" && content.ctaText.trim().length > 0
+      ? content.ctaText
+      : "Explore Products";
 
-      return matchesQuery && matchesCategory;
-    });
-  }, [products, query, activeCategory]);
+  const ctaLink =
+    typeof content?.ctaLink === "string" && content.ctaLink.trim().length > 0
+      ? content.ctaLink
+      : "/products";
 
   function addToCart(product: RealProduct) {
     try {
@@ -328,11 +136,34 @@ export default function HomepageProductCollection({
     }, 3200);
   }
 
+  // Display active products; fallback to seed product if list empty
+  const displayProducts = useMemo(() => {
+    if (products.length > 0) return products;
+    return [
+      {
+        id: "default-seed",
+        name: "CALVIN Automatic Atta Maker",
+        slug: "compact-domestic-aatamaker-20c2f7",
+        sku: "CAL-DOM-01",
+        short_description: "Compact flour mill designed for modern Indian kitchens.",
+        description: "Stone-ground domestic atta chakki for daily fresh flour.",
+        price: 18999,
+        compare_at_price: 24999,
+        stock_quantity: 97,
+        dimensions_cm: { depth: "34", width: "48", height: "88" },
+        weight_kg: null,
+        is_customisable: true,
+        is_featured: true,
+        image: "/images/compact-atta-chakki.jpeg",
+      },
+    ];
+  }, [products]);
+
   return (
     <section
       id="shop"
-      className="relative overflow-hidden bg-[#FAF7F2] px-5 py-16 sm:py-20 lg:py-24"
-      aria-labelledby="collection-heading"
+      className="relative overflow-hidden border-b border-[#EAE3D8] bg-[#FAF7F2] px-5 py-14 sm:py-20"
+      aria-labelledby="bestsellers-heading"
     >
       {/* Toast Notification */}
       {toastMessage && (
@@ -352,273 +183,164 @@ export default function HomepageProductCollection({
       )}
 
       <div className="mx-auto max-w-7xl">
-        {/* Editorial Heading */}
-        <div className="grid gap-7 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
-          <div>
-            <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.24em] text-[#BD2031]">
-              <span className="h-px w-8 bg-[#BD2031]" />
-              THE CALVIN COLLECTION
-            </div>
-
-            <h2
-              id="collection-heading"
-              className="mt-4 font-editorial text-4xl font-normal leading-[1.08] tracking-[-0.02em] text-[#141211] sm:text-5xl lg:text-6xl"
-            >
-              Thoughtful by design.
-              <br />
-              <span className="italic text-[#BD2031]">
-                Made for your home.
-              </span>
-            </h2>
-          </div>
-
-          <div className="lg:justify-self-end lg:pb-1">
-            <p className="max-w-md text-sm leading-relaxed text-[#5E5854] sm:text-base">
-              Discover domestic Aatamakers designed around everyday Indian
-              kitchens. Natural stone-ground flour, continuous cooling, and
-              compact elegance.
-            </p>
-
-            <Link
-              href="/products"
-              className="mt-5 inline-flex items-center gap-2 border-b border-[#BD2031] pb-1.5 text-sm font-semibold text-[#BD2031] transition-all hover:gap-3 hover:text-[#991B2B]"
-            >
-              Explore the full collection
-              <ArrowRight size={17} />
-            </Link>
-          </div>
-        </div>
-
-        {/* Collection Toolbar */}
-        <div className="mt-10 flex flex-col gap-4 border-y border-[#EAE3D8] py-4 sm:mt-12 sm:flex-row sm:items-center sm:justify-between">
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label="Filter products"
+        {/* Section Header with Accent Lines */}
+        <div className="mb-10 flex items-center justify-center gap-4 text-center">
+          <span className="hidden h-px w-20 bg-[#BD2031]/40 sm:block sm:w-32" />
+          <h2
+            id="bestsellers-heading"
+            className="font-display text-2xl font-bold tracking-tight text-[#141211] sm:text-3xl lg:text-4xl"
           >
-            <button
-              type="button"
-              aria-pressed={activeCategory === "all"}
-              onClick={() => setActiveCategory("all")}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
-                activeCategory === "all"
-                  ? "bg-[#141211] text-white shadow-sm"
-                  : "border border-[#DED6CB] bg-white text-[#5E5854] hover:border-[#141211] hover:text-[#141211]"
-              }`}
-            >
-              All products
-            </button>
-
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                aria-pressed={activeCategory === cat.id}
-                onClick={() => setActiveCategory(cat.id)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
-                  activeCategory === cat.id
-                    ? "bg-[#141211] text-white shadow-sm"
-                    : "border border-[#DED6CB] bg-white text-[#5E5854] hover:border-[#141211] hover:text-[#141211]"
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              aria-pressed={activeCategory === "customisable"}
-              onClick={() => setActiveCategory("customisable")}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
-                activeCategory === "customisable"
-                  ? "bg-[#141211] text-white shadow-sm"
-                  : "border border-[#DED6CB] bg-white text-[#5E5854] hover:border-[#141211] hover:text-[#141211]"
-              }`}
-            >
-              Customisable
-            </button>
-          </div>
-
-          <label className="flex w-full items-center gap-2.5 rounded-full border border-[#DED6CB] bg-white px-4 py-2 text-sm sm:max-w-[260px]">
-            <Search size={16} className="shrink-0 text-[#8A827D]" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search aatamakers..."
-              aria-label="Search aatamakers"
-              className="w-full bg-transparent text-xs text-[#141211] outline-none placeholder:text-[#8A827D]"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="text-[11px] font-medium text-[#8A827D] hover:text-[#141211]"
-              >
-                Clear
-              </button>
-            )}
-          </label>
+            {sectionTitle}
+          </h2>
+          <span className="hidden h-px w-20 bg-[#BD2031]/40 sm:block sm:w-32" />
         </div>
 
-        {/* Product Cards Grid */}
-        <div className="mt-10 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleProducts.length === 0 ? (
-            <div className="col-span-full rounded-2xl border border-[#EAE3D8] bg-white p-12 text-center">
-              <Package className="mx-auto h-10 w-10 text-[#8A827D]" />
-              <h3 className="mt-4 font-display text-lg font-bold text-[#141211]">
-                No matching aatamakers found
+        {/* Best Sellers Split Showcase Layout */}
+        <div className="grid gap-6 lg:grid-cols-[340px_1fr] xl:grid-cols-[380px_1fr] items-stretch">
+          {/* --------------------------------------------------------------
+              1. LEFT EDITORIAL FEATURE CARD
+             -------------------------------------------------------------- */}
+          <div className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EAE3D8] bg-linear-to-b from-[#F7F3EB] to-[#FAF7F2] p-8 shadow-xs">
+            <div>
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#BD2031]">
+                <Wheat size={15} />
+                <span>Stone Milling Purity</span>
+              </div>
+
+              <h3 className="mt-4 font-display text-2xl font-bold leading-tight text-[#BD2031] sm:text-3xl">
+                {cardHeadline}
               </h3>
-              <p className="mt-2 text-sm text-[#5E5854]">
-                Try adjusting your search terms or category selection.
+
+              <p className="mt-4 text-xs leading-relaxed text-[#5E5854] sm:text-sm">
+                {cardSubtitle}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  setActiveCategory("all");
-                }}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#141211] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#BD2031]"
-              >
-                Reset filters
-              </button>
             </div>
-          ) : (
-            visibleProducts.map((product) => {
-              const dimensions = product.dimensions_cm ?? {};
-              const isAvailable = product.stock_quantity > 0;
+
+            <div className="mt-8 pt-6">
+              <Link
+                href={ctaLink}
+                className="inline-flex items-center gap-2.5 rounded-full bg-[#BD2031] px-6 py-3 text-xs font-bold tracking-wide text-white shadow-sm transition-all hover:bg-[#991B2B] hover:shadow-md"
+              >
+                <span>{ctaText}</span>
+                <ArrowRight size={15} />
+              </Link>
+
+              <div className="mt-8 flex items-center gap-3 border-t border-[#EAE3D8] pt-4 text-[11px] font-medium text-[#8A827D]">
+                <Sparkles size={14} className="text-[#BD2031]" />
+                <span>Official Manufacturer Warranty & Dedicated Support</span>
+              </div>
+            </div>
+          </div>
+
+          {/* --------------------------------------------------------------
+              2. RIGHT PRODUCTS GRID
+             -------------------------------------------------------------- */}
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
+            {displayProducts.map((product) => {
+              const comparePrice = product.compare_at_price;
+              const discountPercent =
+                comparePrice && comparePrice > product.price
+                  ? Math.round(
+                      ((comparePrice - product.price) / comparePrice) * 100
+                    )
+                  : null;
 
               return (
-                <article
+                <div
                   key={product.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-[#EAE3D8] bg-white shadow-[0_2px_6px_rgba(20,18,17,0.03)] transition-all duration-300 hover:border-[#D9B88F] hover:shadow-[0_12px_28px_rgba(20,18,17,0.08)]"
+                  className="group relative flex flex-col justify-between rounded-3xl border border-[#EAE3D8] bg-white p-5 shadow-xs transition-all duration-300 hover:border-[#D9B88F] hover:shadow-lg"
                 >
-                  {/* Interactive Multi-angle Photo Gallery */}
-                  <ProductCardGallery product={product} />
-
-                  {/* Product Details */}
-                  <div className="flex flex-1 flex-col p-5 sm:p-6">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#BD2031]">
-                      {product.category_name || "Domestic Aatamaker"}
+                  {/* Top Badge: Best Seller */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#BD2031] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-2xs">
+                      Best Seller
                     </span>
 
-                    <Link href={`/products/${product.slug}`}>
-                      <h3 className="mt-1.5 font-display text-lg font-semibold text-[#141211] transition-colors group-hover:text-[#BD2031]">
-                        {product.name}
-                      </h3>
+                    {product.is_customisable && (
+                      <span className="rounded-full border border-[#D9B88F] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-semibold text-[#8C6D46]">
+                        Bespoke Art Panel
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Product Image Stage */}
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="relative my-4 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#FAF8F5] p-6"
+                  >
+                    <Image
+                      src={product.image || "/images/compact-atta-chakki.jpeg"}
+                      alt={product.name}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-contain p-2 transition-transform duration-500 group-hover:scale-108"
+                    />
+                  </Link>
+
+                  {/* Product Details */}
+                  <div className="flex flex-col gap-2">
+                    <Link
+                      href={`/products/${product.slug}`}
+                      className="font-display text-base font-bold text-[#141211] transition-colors group-hover:text-[#BD2031]"
+                    >
+                      {product.name}
                     </Link>
 
                     {product.short_description && (
-                      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#5E5854]">
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[#5E5854]">
                         {product.short_description}
                       </p>
                     )}
 
-                    {/* Dimensions strip if available */}
-                    {dimensions &&
-                      typeof dimensions === "object" &&
-                      (dimensions.height || dimensions.width) && (
-                        <div className="mt-3.5 flex flex-wrap gap-1.5 text-[11px] text-[#5E5854]">
-                          {dimensions.height && (
-                            <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                              H: {String(dimensions.height)}cm
-                            </span>
-                          )}
-                          {dimensions.width && (
-                            <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                              W: {String(dimensions.width)}cm
-                            </span>
-                          )}
-                          {dimensions.depth && (
-                            <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                              D: {String(dimensions.depth)}cm
-                            </span>
-                          )}
-                        </div>
+                    {/* Pricing with Discount */}
+                    <div className="mt-2 flex items-baseline gap-2.5">
+                      <span className="text-lg font-bold text-[#141211]">
+                        {formatINR(product.price)}
+                      </span>
+
+                      {comparePrice && comparePrice > product.price && (
+                        <span className="text-xs text-[#8A827D] line-through">
+                          {formatINR(comparePrice)}
+                        </span>
                       )}
 
-                    {/* Price and Cart Action */}
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#F5EFE6] pt-4">
-                      <div>
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-display text-xl font-bold text-[#141211]">
-                            {formatINR(Number(product.price))}
-                          </span>
-                          {product.compare_at_price &&
-                            Number(product.compare_at_price) >
-                              Number(product.price) && (
-                              <span className="text-xs text-[#8A827D] line-through">
-                                {formatINR(Number(product.compare_at_price))}
-                              </span>
-                            )}
-                        </div>
-                        <span
-                          className={`mt-0.5 block text-[10px] font-medium ${
-                            isAvailable ? "text-emerald-700" : "text-red-700"
-                          }`}
-                        >
-                          {isAvailable
-                            ? `In Stock (${product.stock_quantity})`
-                            : "Out of Stock"}
+                      {discountPercent && (
+                        <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-[#BD2031]">
+                          {discountPercent}% OFF
                         </span>
-                      </div>
+                      )}
+                    </div>
 
+                    {/* Stock status indicator */}
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                      <span>In Stock · Ready to Dispatch</span>
+                    </div>
+
+                    {/* Actions: Add to Cart & View Details */}
+                    <div className="mt-3 flex items-center gap-2 pt-2 border-t border-[#F5EFE6]">
                       <button
                         type="button"
                         onClick={() => addToCart(product)}
-                        disabled={!isAvailable}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#141211] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#BD2031] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#BD2031] py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#991B2B]"
                       >
-                        <Plus size={15} />
-                        <span>Add</span>
+                        <ShoppingBag size={14} />
+                        <span>Add to Cart</span>
                       </button>
+
+                      <Link
+                        href={`/products/${product.slug}`}
+                        className="flex items-center justify-center rounded-xl border border-[#D9D2C7] bg-[#FAF8F5] p-2.5 text-[#141211] transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
+                        title="View specifications"
+                      >
+                        <ArrowRight size={15} />
+                      </Link>
                     </div>
                   </div>
-                </article>
+                </div>
               );
-            })
-          )}
-
-          {/* Personalisation Callout Card - Editorial Showpiece */}
-          <article
-            id="personalise"
-            className="relative isolate flex min-h-[380px] flex-col justify-between overflow-hidden rounded-2xl border border-[#D9B88F]/40 bg-[#141211] p-6 text-white shadow-[0_8px_24px_rgba(20,18,17,0.14)] sm:p-8"
-          >
-            {/* Subtle warm ambient lighting */}
-            <div
-              className="absolute inset-0 -z-10 pointer-events-none"
-              style={{
-                background:
-                  "radial-gradient(ellipse 90% 70% at 85% 15%, rgba(217, 184, 143, 0.22) 0%, transparent 65%), linear-gradient(160deg, #1f1b19 0%, #141211 60%, #0d0c0b 100%)",
-              }}
-            />
-
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B88F]/40 bg-[#FAF7F2]/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#D9B88F]">
-                <Sparkles size={13} className="text-[#D9B88F]" />
-                <span>Made Personal</span>
-              </span>
-              <ArrowDownRight size={20} className="text-[#D9B88F]" />
-            </div>
-
-            <div className="my-auto py-6">
-              <h3 className="font-editorial text-2xl sm:text-3xl font-normal tracking-tight text-white">
-                Personalise your Aatamaker
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#EDE0CF]">
-                Add custom family motifs, door front finishes, or bespoke
-                engraving to seamlessly match your modular kitchen.
-              </p>
-            </div>
-
-            <Link
-              href="/products?customisable=true"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D9B88F] px-5 py-3 text-xs font-bold text-[#141211] shadow-sm transition-all duration-200 hover:bg-[#EDE0CF]"
-            >
-              <span>Explore Custom Models</span>
-              <ArrowRight size={14} />
-            </Link>
-          </article>
+            })}
+          </div>
         </div>
       </div>
     </section>

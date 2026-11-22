@@ -58,14 +58,37 @@ export default function AdminSettingsPage() {
   const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("calvin-store-settings");
-      if (saved) {
-        setSettings(JSON.parse(saved));
+    async function loadSettings() {
+      try {
+        const { data, error } = await supabase
+          .from("store_settings")
+          .select("value, setting_value")
+          .eq("setting_key", "general_store_settings")
+          .maybeSingle();
+
+        if (!error && data) {
+          const remote = (data.value || data.setting_value) as Partial<StoreSettings>;
+          if (remote && typeof remote === "object") {
+            setSettings((prev) => ({ ...prev, ...remote }));
+            localStorage.setItem("calvin-store-settings", JSON.stringify({ ...defaultSettings, ...remote }));
+            return;
+          }
+        }
+      } catch {
+        // Fallback to local storage
       }
-    } catch {
-      // Use defaults
+
+      try {
+        const saved = localStorage.getItem("calvin-store-settings");
+        if (saved) {
+          setSettings((prev) => ({ ...prev, ...JSON.parse(saved) }));
+        }
+      } catch {
+        // Use defaults
+      }
     }
+
+    loadSettings();
   }, []);
 
   function updateField<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
@@ -78,25 +101,24 @@ export default function AdminSettingsPage() {
     setSaving(true);
 
     try {
-      localStorage.setItem("calvin-store-settings", JSON.stringify(settings));
+      const { error: upsertError } = await supabase.from("store_settings").upsert({
+        setting_key: "general_store_settings",
+        category: "general",
+        description: "Global business parameters, contact, and announcement bar",
+        value: settings,
+        setting_value: settings,
+        is_public: true,
+        updated_at: new Date().toISOString(),
+      });
 
-      try {
-        await supabase.from("store_settings").upsert({
-          setting_key: "general_store_settings",
-          category: "general",
-          description: "Global business parameters, contact, and announcement bar",
-          value: settings,
-          setting_value: settings,
-          is_public: true,
-          updated_at: new Date().toISOString(),
-        });
-      } catch {
-        // Table pending migration
+      if (upsertError) {
+        throw new Error(`Failed to save settings to database: ${upsertError.message}`);
       }
 
+      localStorage.setItem("calvin-store-settings", JSON.stringify(settings));
       setIsDirty(false);
       window.dispatchEvent(new Event("calvin-settings-updated"));
-      setToast({ message: "Store settings updated successfully.", variant: "success" });
+      setToast({ message: "Store settings updated successfully in Supabase.", variant: "success" });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error saving settings";
       setToast({ message: msg, variant: "error" });

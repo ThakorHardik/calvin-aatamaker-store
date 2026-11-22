@@ -12,8 +12,13 @@ import HomepageProductCollection, {
   type RealProduct,
   type RealCategory,
 } from "@/components/homepage-product-collection";
+import HomepageStandardFeatures from "@/components/homepage-standard-features";
 import HomepageWhyCalvin from "@/components/homepage-why-calvin";
+import HomepageBrandIntro from "@/components/homepage-brand-intro";
 import HomepageHowItWorks from "@/components/homepage-how-it-works";
+import HomepageKeyBenefits from "@/components/homepage-key-benefits";
+import HomepageProductFinder from "@/components/homepage-product-finder";
+import HomepageReviews from "@/components/homepage-reviews";
 import HomepageFaq from "@/components/homepage-faq";
 import HomepageContact from "@/components/homepage-contact";
 import StorefrontFooter from "@/components/storefront-footer";
@@ -23,11 +28,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Calvin Aatamaker | Fresh flour, made at home",
   description:
-    "Explore compact, stone-ground domestic aatamakers by Calvin. Thoughtful design, natural nutrition, and personalised flour milling for Indian kitchens.",
+    "Explore compact, stone-ground domestic aatamakers by Calvin. Thoughtful design, natural nutrition, and personalized flour milling for Indian kitchens.",
   openGraph: {
     title: "Calvin Aatamaker | Fresh flour, made at home",
     description:
-      "Explore compact, stone-ground domestic aatamakers by Calvin. Thoughtful design, natural nutrition, and personalised flour milling for Indian kitchens.",
+      "Explore compact, stone-ground domestic aatamakers by Calvin. Thoughtful design, natural nutrition, and personalized flour milling for Indian kitchens.",
     type: "website",
     locale: "en_IN",
   },
@@ -68,14 +73,17 @@ type SectionConfigItem = {
 
 const DEFAULT_SECTION_ORDER: SectionConfigItem[] = [
   { key: "hero_carousel", isEnabled: true, sortOrder: 1 },
-  { key: "category_showcase", isEnabled: true, sortOrder: 2 },
-  { key: "emi_showcase", isEnabled: true, sortOrder: 3 },
-  { key: "trust_strip", isEnabled: true, sortOrder: 4 },
-  { key: "featured_products", isEnabled: true, sortOrder: 5 },
-  { key: "why_calvin", isEnabled: true, sortOrder: 6 },
-  { key: "how_it_works", isEnabled: true, sortOrder: 7 },
-  { key: "faq", isEnabled: true, sortOrder: 8 },
-  { key: "newsletter", isEnabled: true, sortOrder: 9 },
+  { key: "trust_strip", isEnabled: true, sortOrder: 2 },
+  { key: "category_showcase", isEnabled: true, sortOrder: 3 },
+  { key: "featured_products", isEnabled: true, sortOrder: 4 },
+  { key: "standard_features", isEnabled: true, sortOrder: 5 },
+  { key: "brand_intro", isEnabled: true, sortOrder: 6 },
+  { key: "why_calvin", isEnabled: true, sortOrder: 7 },
+  { key: "how_it_works", isEnabled: true, sortOrder: 8 },
+  { key: "key_benefits", isEnabled: true, sortOrder: 9 },
+  { key: "product_finder", isEnabled: true, sortOrder: 10 },
+  { key: "faq", isEnabled: true, sortOrder: 11 },
+  { key: "newsletter", isEnabled: true, sortOrder: 12 },
 ];
 
 function getProductImageUrl(
@@ -84,6 +92,7 @@ function getProductImageUrl(
 ): string {
   if (!storagePath) return "/images/compact-atta-chakki.jpeg";
   if (/^https?:\/\//i.test(storagePath)) return storagePath;
+  if (storagePath.startsWith("/")) return storagePath;
 
   const clean = storagePath
     .replace(/^\/+/, "")
@@ -94,6 +103,7 @@ function getProductImageUrl(
 }
 
 export default async function HomePage() {
+  try {
   const supabase = await createClient();
   const supabaseUrl =
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -143,7 +153,6 @@ export default async function HomePage() {
   const products: RealProduct[] = (
     (rawProducts ?? []) as unknown as SupabaseProductRow[]
   ).map((p) => {
-    // Sort images: primary first, then by sort_order
     const sortedImages = [...(p.product_images ?? [])].sort((a, b) => {
       if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
       return (a.sort_order ?? 0) - (b.sort_order ?? 0);
@@ -154,8 +163,8 @@ export default async function HomePage() {
     const imageUrls =
       sortedImages.length > 0
         ? sortedImages.map((img) =>
-            getProductImageUrl(img.storage_path, supabaseUrl)
-          )
+          getProductImageUrl(img.storage_path, supabaseUrl)
+        )
         : [imageUrl];
 
     return {
@@ -180,7 +189,7 @@ export default async function HomePage() {
     };
   });
 
-  // Calculate dynamic product counts for categories
+  // Calculate dynamic product counts for categories from real products
   const productCountMap = new Map<string, number>();
   products.forEach((p) => {
     if (p.category_id) {
@@ -206,8 +215,26 @@ export default async function HomePage() {
     })
   );
 
-  // 3. Fetch CMS Section Configuration
-  let dynamicSections: SectionConfigItem[] = DEFAULT_SECTION_ORDER;
+  // 3. Fetch General Store Settings (Contact channels, business address, announcements)
+  let generalSettings: Record<string, unknown> | null = null;
+  try {
+    const { data: generalRow } = await supabase
+      .from("store_settings")
+      .select("value, setting_value")
+      .eq("setting_key", "general_store_settings")
+      .maybeSingle();
+
+    if (generalRow) {
+      generalSettings = (generalRow.value || generalRow.setting_value || null) as Record<string, unknown> | null;
+    }
+  } catch {
+    generalSettings = null;
+  }
+
+  // 4. Fetch CMS Section Configuration (Respecting Admin Enables/Disables and Ordering)
+  let dynamicSections: SectionConfigItem[] = [];
+  let hasValidCmsConfig = false;
+
   try {
     const { data: cmsSetting } = await supabase
       .from("store_settings")
@@ -220,94 +247,80 @@ export default async function HomePage() {
       if (Array.isArray(val) && val.length > 0) {
         dynamicSections = (val as Array<Record<string, unknown>>).map((s, idx) => {
           const key = String(s.key || s.section_key || "");
-          let sortOrder = typeof s.sortOrder === "number" ? s.sortOrder : typeof s.sort_order === "number" ? s.sort_order : idx + 1;
-          // Position category_showcase immediately after hero banner, and emi_showcase immediately after category_showcase
-          if (key === "category_showcase") sortOrder = 2;
-          else if (key === "emi_showcase") sortOrder = 3;
-          else if (key === "trust_strip" && sortOrder <= 3) sortOrder = 4;
+          const sortOrder =
+            typeof s.sortOrder === "number"
+              ? s.sortOrder
+              : typeof s.sort_order === "number"
+                ? s.sort_order
+                : idx + 1;
 
           return {
             key,
             isEnabled: s.isEnabled !== false && s.is_enabled !== false,
             sortOrder,
-            content: typeof s.content === "object" && s.content !== null ? (s.content as Record<string, unknown>) : undefined,
+            content:
+              typeof s.content === "object" && s.content !== null
+                ? (s.content as Record<string, unknown>)
+                : undefined,
           };
         });
+        hasValidCmsConfig = true;
       }
-    } else {
-      // Fallback check to homepage_sections table
+    }
+
+    if (!hasValidCmsConfig) {
+      // Check homepage_sections table
       const { data: tableSections } = await supabase
         .from("homepage_sections")
         .select("section_key, is_enabled, sort_order, content")
         .order("sort_order", { ascending: true });
 
       if (tableSections && tableSections.length > 0) {
-        dynamicSections = tableSections.map((s, idx) => {
-          const key = s.section_key;
-          let sortOrder = s.sort_order ?? idx + 1;
-          // Position category_showcase immediately after hero banner, and emi_showcase immediately after category_showcase
-          if (key === "category_showcase") sortOrder = 2;
-          else if (key === "emi_showcase") sortOrder = 3;
-          else if (key === "trust_strip" && sortOrder <= 3) sortOrder = 4;
-
-          return {
-            key,
-            isEnabled: Boolean(s.is_enabled),
-            sortOrder,
-            content: typeof s.content === "object" && s.content !== null ? (s.content as Record<string, unknown>) : undefined,
-          };
-        });
+        dynamicSections = tableSections.map((s, idx) => ({
+          key: s.section_key,
+          isEnabled: Boolean(s.is_enabled),
+          sortOrder: s.sort_order ?? idx + 1,
+          content:
+            typeof s.content === "object" && s.content !== null
+              ? (s.content as Record<string, unknown>)
+              : undefined,
+        }));
+        hasValidCmsConfig = true;
       }
     }
   } catch {
-    // Retain default section order on network or table absence
+    hasValidCmsConfig = false;
   }
 
-  // Ensure category_showcase and emi_showcase are always included unless explicitly disabled
-  if (!dynamicSections.some((s) => s.key === "category_showcase")) {
-    dynamicSections.push({
-      key: "category_showcase",
-      isEnabled: true,
-      sortOrder: 2,
-    });
-  }
-  if (!dynamicSections.some((s) => s.key === "emi_showcase")) {
-    dynamicSections.push({
-      key: "emi_showcase",
-      isEnabled: true,
-      sortOrder: 3,
-    });
+  // Use default homepage sections when no valid CMS configuration exists
+  if (!hasValidCmsConfig || dynamicSections.length === 0) {
+    dynamicSections = DEFAULT_SECTION_ORDER;
+  } else {
+    // If loading from legacy table records that predated new sections, merge default new sections
+    for (const def of DEFAULT_SECTION_ORDER) {
+      if (!dynamicSections.some((s) => s.key === def.key)) {
+        dynamicSections.push(def);
+      }
+    }
   }
 
-  // Sort sections and filter out disabled ones
+  // Respect admin settings: filter out disabled sections and sort strictly by configured sort_order
   const activeSections = dynamicSections
     .filter((sec) => sec.isEnabled)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
   return (
-    <main id="top" className="min-h-screen bg-[var(--paper)] text-stone-900">
-      {/* 1. Shared Header */}
-      <StorefrontHeader />
+    <main id="top" className="min-h-screen bg-[#FAF7F2] text-stone-900">
+      {/* 1. Shared Header with Top Announcement Bar */}
+      <StorefrontHeader settings={generalSettings ?? undefined} />
 
       {/* 2. Dynamically Rendered Homepage CMS Sections */}
       {activeSections.map((section) => {
         switch (section.key) {
           case "hero_carousel":
-            return <HomepageHero key="hero_carousel" />;
-
-          case "category_showcase":
             return (
-              <HomepageCategoryShowcase
-                key="category_showcase"
-                categories={categoryShowcaseCards}
-                content={section.content}
-              />
-            );
-
-          case "emi_showcase":
-            return (
-              <HomepageEmiShowcase
-                key="emi_showcase"
+              <HomepageHero
+                key="hero_carousel"
                 content={section.content}
               />
             );
@@ -326,6 +339,33 @@ export default async function HomePage() {
                 key="featured_products"
                 products={products}
                 categories={categories}
+                content={section.content}
+              />
+            );
+
+          case "standard_features":
+            return (
+              <HomepageStandardFeatures
+                key="standard_features"
+                products={products}
+                content={section.content}
+              />
+            );
+
+          case "brand_intro":
+            return (
+              <HomepageBrandIntro
+                key="brand_intro"
+                content={section.content}
+              />
+            );
+
+          case "category_showcase":
+            return (
+              <HomepageCategoryShowcase
+                key="category_showcase"
+                categories={categoryShowcaseCards}
+                content={section.content}
               />
             );
 
@@ -345,6 +385,41 @@ export default async function HomePage() {
               />
             );
 
+          case "key_benefits":
+            return (
+              <HomepageKeyBenefits
+                key="key_benefits"
+                content={section.content}
+              />
+            );
+
+          case "product_finder":
+            return (
+              <HomepageProductFinder
+                key="product_finder"
+                products={products}
+                content={section.content}
+              />
+            );
+
+          case "reviews":
+            // Reviews component will return null if no verified reviews exist in DB
+            return (
+              <HomepageReviews
+                key="reviews"
+                content={section.content}
+              />
+            );
+
+          case "emi_showcase":
+            // EMI component will return null unless explicitly enabled with verified merchant offers
+            return (
+              <HomepageEmiShowcase
+                key="emi_showcase"
+                content={section.content}
+              />
+            );
+
           case "faq":
             return (
               <HomepageFaq
@@ -353,8 +428,14 @@ export default async function HomePage() {
               />
             );
 
+          case "customer_support":
           case "newsletter":
-            return <HomepageContact key="newsletter" />;
+            return (
+              <HomepageContact
+                key={section.key}
+                content={section.content}
+              />
+            );
 
           default:
             return null;
@@ -362,7 +443,11 @@ export default async function HomePage() {
       })}
 
       {/* 3. Shared Footer */}
-      <StorefrontFooter />
+      <StorefrontFooter settings={generalSettings ?? undefined} />
     </main>
   );
+  } catch (err: unknown) {
+    console.error("HOMEPAGE RENDER ERROR DETECTED:", err);
+    throw err;
+  }
 }

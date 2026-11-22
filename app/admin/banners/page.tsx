@@ -7,19 +7,28 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 import {
-
-
   ImagePlus,
   LoaderCircle,
   Pencil,
-  Plus,
   RefreshCw,
   Trash2,
   Upload,
-
+  Sparkles,
+  Layers,
+  ExternalLink,
+  Palette,
+  Send,
 } from "lucide-react";
+import HeroStudioEditor from "@/components/admin/hero-studio-editor";
+import CarouselSlideDesignEditor from "@/components/admin/carousel-slide-design-editor";
+import {
+  type BannerSlideDesign,
+  getDefaultSlideDesign,
+} from "@/types/banner-design";
 
 type Banner = {
   id: string;
@@ -34,7 +43,9 @@ type Banner = {
   display_seconds: number;
   is_active: boolean;
   created_at: string;
+  design?: BannerSlideDesign | null;
 };
+
 type FormState = {
   title: string;
   subtitle: string;
@@ -46,6 +57,7 @@ type FormState = {
   display_seconds: number;
   is_active: boolean;
 };
+
 const blankForm: FormState = {
   title: "",
   subtitle: "",
@@ -57,6 +69,127 @@ const blankForm: FormState = {
   display_seconds: 5,
   is_active: false,
 };
+
+const DEFAULT_HERO_STUDIO_CONTENT: Record<string, unknown> = {
+  mode: "carousel", // Default to carousel to preserve existing promotional banners
+  layout: "text-left-image-right",
+  height: "default",
+  maxWidth: "standard",
+  verticalAlign: "center",
+  autoplaySeconds: 5,
+  badge: {
+    text: "FRESHNESS • CONVENIENCE • HEALTH",
+    fontSize: "xs",
+    fontWeight: "semibold",
+    color: "#bd2031",
+    alignment: "left",
+    maxWidth: "100%",
+    lineHeight: "1.2",
+    isVisible: true,
+    glass: {
+      enabled: true,
+      bgOpacity: 0.88,
+      blurStrength: "md",
+      borderColor: "#eae3d8",
+      borderOpacity: 0.8,
+      borderRadius: "9999px",
+      padding: "6px 16px",
+      shadowStrength: "sm",
+    },
+  },
+  brandLockup: {
+    title: "CALVIN",
+    subtitle: "Aatamaker",
+    isVisible: true,
+    color: "#141211",
+    accentColor: "#bd2031",
+    glass: {
+      enabled: false,
+      bgOpacity: 0.88,
+      blurStrength: "md",
+      borderColor: "#eae3d8",
+      borderOpacity: 0.8,
+      borderRadius: "16px",
+      padding: "8px 16px",
+      shadowStrength: "none",
+    },
+  },
+  headline: {
+    line1: "Wholesome, Fresh Atta,",
+    line2: "Milled Pure at Home",
+    fontSize: "4xl",
+    fontWeight: "bold",
+    color: "#141211",
+    alignment: "left",
+    maxWidth: "38rem",
+    lineHeight: "1.15",
+    isVisible: true,
+    glass: {
+      enabled: true,
+      bgOpacity: 0.9,
+      blurStrength: "md",
+      borderColor: "#eae3d8",
+      borderOpacity: 0.8,
+      borderRadius: "20px",
+      padding: "16px 24px",
+      shadowStrength: "sm",
+    },
+  },
+  subtitle: {
+    text: "Experience 100% natural nutrition with heavy-duty cold grinding technology. Preserve vital bran and germ for genuinely healthier, softer rotis.",
+    fontSize: "base",
+    fontWeight: "normal",
+    color: "#57534e",
+    alignment: "left",
+    maxWidth: "34rem",
+    lineHeight: "1.6",
+    isVisible: true,
+    glass: {
+      enabled: true,
+      bgOpacity: 0.88,
+      blurStrength: "md",
+      borderColor: "#eae3d8",
+      borderOpacity: 0.8,
+      borderRadius: "16px",
+      padding: "14px 22px",
+      shadowStrength: "sm",
+    },
+  },
+  ctaGroup: {
+    primaryText: "Shop Atta Chakki",
+    primaryUrl: "/products",
+    primaryBgColor: "#bd2031",
+    primaryTextColor: "#ffffff",
+    secondaryText: "Why CALVIN",
+    secondaryUrl: "/#why-calvin",
+    secondaryBgColor: "#ffffff",
+    secondaryTextColor: "#141211",
+    alignment: "left",
+    isVisible: true,
+    glass: {
+      enabled: true,
+      bgOpacity: 0.88,
+      blurStrength: "md",
+      borderColor: "#eae3d8",
+      borderOpacity: 0.8,
+      borderRadius: "16px",
+      padding: "10px 16px",
+      shadowStrength: "sm",
+    },
+  },
+  image: {
+    desktopUrl: "/images/compact-atta-chakki.jpeg",
+    mobileUrl: "",
+    altText: "CALVIN Domestic Flour Mill in modern Indian kitchen",
+    focalPoint: "center",
+    displayMode: "contain",
+    floatingAnimation: true,
+    pedestalGlow: true,
+    backgroundColor: "#fdfbf7",
+    selectedProductId: "",
+  },
+};
+
 const fieldClass =
   "mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-700 focus:ring-2 focus:ring-red-100";
 
@@ -68,6 +201,12 @@ export default function BannerManagerPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
+
+  // View mode: studio vs slides
+  const [activeView, setActiveView] = useState<"studio" | "slides">("studio");
+
+  // Slides State
   const [banners, setBanners] = useState<Banner[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(blankForm);
@@ -75,6 +214,17 @@ export default function BannerManagerPage() {
   const [currentMediaPath, setCurrentMediaPath] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Per-Slide Carousel Design Studio State
+  const [slideDesignsMap, setSlideDesignsMap] = useState<Record<string, BannerSlideDesign>>({});
+  const [designingBanner, setDesigningBanner] = useState<Banner | null>(null);
+  const [currentSlideDesign, setCurrentSlideDesign] = useState<BannerSlideDesign | null>(null);
+  const [isSavingSlideDesign, setIsSavingSlideDesign] = useState(false);
+
+  // Studio State
+  const [heroContent, setHeroContent] = useState<Record<string, unknown>>(DEFAULT_HERO_STUDIO_CONTENT);
+  const [dbProducts, setDbProducts] = useState<Array<{ id: string; name: string; image: string; price: number }>>([]);
+  const [isSavingHero, setIsSavingHero] = useState(false);
 
   useEffect(() => {
     if (!mediaFile) {
@@ -86,17 +236,306 @@ export default function BannerManagerPage() {
     return () => URL.revokeObjectURL(url);
   }, [mediaFile]);
 
+  // Load database banner slides and per-slide design dictionary
   const loadBanners = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("banners")
-      .select("*")
-      .order("sort_order", { ascending: true });
-    if (error) {
-      setMessage(`Could not load banners: ${error.message}`);
-      return;
+    try {
+      const { data: bannerData, error: bannerErr } = await supabase
+        .from("banners")
+        .select("*")
+        .order("sort_order", { ascending: true });
+
+      if (bannerErr) {
+        setMessage(`Could not load banners: ${bannerErr.message}`);
+        return;
+      }
+
+      // Load per-slide design settings from store_settings
+      const { data: settingData } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("setting_key", "carousel_slides_design")
+        .maybeSingle();
+
+      const designs = (settingData?.value || {}) as Record<string, BannerSlideDesign>;
+      setSlideDesignsMap(designs);
+
+      const mergedBanners = ((bannerData ?? []) as Banner[]).map((b) => ({
+        ...b,
+        design: b.design || designs[b.id] || null,
+      }));
+
+      setBanners(mergedBanners);
+    } catch (err: unknown) {
+      console.warn("Error loading banners and designs:", err);
     }
-    setBanners((data ?? []) as Banner[]);
   }, []);
+
+  // Open Carousel Slide Design Studio
+  const openSlideDesignStudio = (banner: Banner) => {
+    const existing = banner.design || slideDesignsMap[banner.id] || getDefaultSlideDesign(banner);
+    setCurrentSlideDesign(existing);
+    setDesigningBanner(banner);
+  };
+
+  // Save Per-Slide Design to Supabase
+  const handleSaveSlideDesign = async () => {
+    if (!designingBanner || !currentSlideDesign) return;
+    setIsSavingSlideDesign(true);
+    setToastMessage(null);
+
+    try {
+      const updatedMap = {
+        ...slideDesignsMap,
+        [designingBanner.id]: currentSlideDesign,
+      };
+      setSlideDesignsMap(updatedMap);
+
+      // Persist to store_settings
+      const { error: setErr } = await supabase.from("store_settings").upsert(
+        {
+          setting_key: "carousel_slides_design",
+          category: "homepage",
+          description:
+            "Per-slide layout, typography, glass containers, and responsive design for promotional carousel slides",
+          is_public: true,
+          value: updatedMap,
+          setting_value: updatedMap,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "setting_key" }
+      );
+
+      if (setErr) throw setErr;
+
+      // Update local banner list state
+      setBanners((prev) =>
+        prev.map((b) =>
+          b.id === designingBanner.id ? { ...b, design: currentSlideDesign } : b
+        )
+      );
+
+      setToastMessage({
+        text: `Custom slide design for “${designingBanner.title}” saved live!`,
+        type: "success",
+      });
+      setDesigningBanner(null);
+    } catch (err: unknown) {
+      setToastMessage({
+        text: `Failed to save slide design: ${err instanceof Error ? err.message : String(err)}`,
+        type: "error",
+      });
+    } finally {
+      setIsSavingSlideDesign(false);
+    }
+  };
+
+  // Publish Carousel live to storefront & save all designs
+  const [isPublishingCarousel, setIsPublishingCarousel] = useState(false);
+
+  const handlePublishCarousel = async () => {
+    setIsPublishingCarousel(true);
+    setToastMessage(null);
+
+    try {
+      // 1. Persist current slideDesignsMap to store_settings
+      const { error: setErr } = await supabase.from("store_settings").upsert(
+        {
+          setting_key: "carousel_slides_design",
+          category: "homepage",
+          description:
+            "Per-slide layout, typography, glass containers, and responsive design for promotional carousel slides",
+          is_public: true,
+          value: slideDesignsMap,
+          setting_value: slideDesignsMap,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "setting_key" }
+      );
+      if (setErr) throw new Error(`Could not persist carousel slide designs: ${setErr.message}`);
+
+      // 2. Fetch current homepage_sections row for hero_carousel to preserve all studio settings
+      const { data: secData, error: fetchErr } = await supabase
+        .from("homepage_sections")
+        .select("content")
+        .eq("section_key", "hero_carousel")
+        .maybeSingle();
+
+      if (fetchErr) throw new Error(`Could not fetch hero section: ${fetchErr.message}`);
+
+      const baseContent = (secData?.content || heroContent || {}) as Record<string, unknown>;
+      const updatedHeroContent = {
+        ...baseContent,
+        mode: "carousel", // Set presentation mode to carousel
+      };
+
+      // 3. Update homepage_sections with mode = carousel
+      const { error: updateSecErr } = await supabase.from("homepage_sections").upsert(
+        {
+          section_key: "hero_carousel",
+          title: "Hero Banner Carousel",
+          description:
+            "Primary visual showcase with moving promotional banners, lifestyle photography, and primary CTAs.",
+          is_enabled: true,
+          sort_order: 1,
+          content: updatedHeroContent,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "section_key" }
+      );
+      if (updateSecErr) throw new Error(`Could not update homepage hero section: ${updateSecErr.message}`);
+
+      // 4. Update store_settings.homepage_sections_config if present
+      const { data: configData } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("setting_key", "homepage_sections_config")
+        .maybeSingle();
+
+      if (configData?.value && typeof configData.value === "object") {
+        const configVal = configData.value as Record<string, { content?: Record<string, unknown> }>;
+        if (configVal.hero_carousel) {
+          configVal.hero_carousel.content = {
+            ...(configVal.hero_carousel.content || {}),
+            mode: "carousel",
+          };
+          await supabase.from("store_settings").upsert(
+            {
+              setting_key: "homepage_sections_config",
+              category: "homepage",
+              description: "Homepage Studio sections schema, visibility, sort order and content",
+              is_public: true,
+              value: configVal,
+              setting_value: configVal,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "setting_key" }
+          );
+        }
+      }
+
+      // 5. Update local state
+      setHeroContent(updatedHeroContent);
+
+      setToastMessage({
+        text: "Promotional Banner Carousel successfully published and activated live on the storefront!",
+        type: "success",
+      });
+    } catch (err: unknown) {
+      setToastMessage({
+        text: `Publishing failed: ${err instanceof Error ? err.message : String(err)}`,
+        type: "error",
+      });
+    } finally {
+      setIsPublishingCarousel(false);
+    }
+  };
+
+  // Load Hero Studio content from homepage_sections
+  const loadHeroStudioData = useCallback(async () => {
+    try {
+      // 1. Fetch hero_carousel section
+      const { data: sectionData } = await supabase
+        .from("homepage_sections")
+        .select("content")
+        .eq("section_key", "hero_carousel")
+        .maybeSingle();
+
+      if (sectionData?.content && typeof sectionData.content === "object") {
+        setHeroContent((prev) => ({
+          ...prev,
+          ...(sectionData.content as Record<string, unknown>),
+        }));
+      }
+
+      // 2. Fetch products for appliance picker
+      const { data: prods } = await supabase
+        .from("products")
+        .select("id, name, price, product_images(storage_path, is_primary)")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .limit(8);
+
+      if (prods) {
+        const mapped = prods.map((p) => {
+          const imgList = (p.product_images || []) as Array<{ storage_path: string; is_primary: boolean }>;
+          const primaryImg = imgList.find((i) => i.is_primary) || imgList[0];
+          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://jxveftfkpmzevjimxzce.supabase.co";
+          const imgUrl = primaryImg?.storage_path
+            ? `${supabaseUrl}/storage/v1/object/public/product-media/${primaryImg.storage_path.replace(/^\/+/, "").replace(/^product-media\//, "")}`
+            : "/images/compact-atta-chakki.jpeg";
+
+          return {
+            id: p.id,
+            name: p.name,
+            price: Number(p.price) || 0,
+            image: imgUrl,
+          };
+        });
+        setDbProducts(mapped);
+      }
+    } catch (e) {
+      console.warn("Could not load hero studio data:", e);
+    }
+  }, []);
+
+  // Save Hero Studio Configuration to Supabase
+  const handleSaveHeroStudio = async () => {
+    setIsSavingHero(true);
+    setToastMessage(null);
+    try {
+      // 1. Update homepage_sections
+      const { error: secErr } = await supabase.from("homepage_sections").upsert(
+        {
+          section_key: "hero_carousel",
+          title: "Hero Banner Carousel",
+          description: "Primary visual showcase with moving promotional banners, lifestyle photography, and primary CTAs.",
+          is_enabled: true,
+          sort_order: 1,
+          content: heroContent,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "section_key" }
+      );
+
+      if (secErr) throw secErr;
+
+      // 2. Update store_settings.homepage_sections_config if exists
+      const { data: currSetting } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("setting_key", "homepage_sections_config")
+        .maybeSingle();
+
+      if (currSetting && Array.isArray(currSetting.value)) {
+        const updatedList = currSetting.value.map((s: Record<string, unknown>) => {
+          if (s.key === "hero_carousel" || s.section_key === "hero_carousel") {
+            return { ...s, content: heroContent, isEnabled: true };
+          }
+          return s;
+        });
+
+        await supabase.from("store_settings").upsert({
+          setting_key: "homepage_sections_config",
+          category: "catalogue",
+          value: updatedList,
+          setting_value: updatedList,
+          updated_at: new Date().toISOString(),
+        });
+      }
+
+      setToastMessage({
+        text: `Hero Studio configuration saved live! Storefront is in "${heroContent.mode === "studio" ? "Hero Studio" : "Rotating Banner Carousel"}" presentation mode.`,
+        type: "success",
+      });
+    } catch (err: unknown) {
+      setToastMessage({
+        text: `Failed to save Hero Studio: ${err instanceof Error ? err.message : String(err)}`,
+        type: "error",
+      });
+    } finally {
+      setIsSavingHero(false);
+    }
+  };
 
   const verifyAdmin = useCallback(
     async (id: string, userEmail = "") => {
@@ -121,13 +560,11 @@ export default function BannerManagerPage() {
       setIsAdmin(true);
       setMessage("");
 
-      // Stop showing the administrator-checking screen.
       setChecking(false);
-
-      // Fetch banners independently.
       void loadBanners();
+      void loadHeroStudioData();
     },
-    [loadBanners],
+    [loadBanners, loadHeroStudioData],
   );
 
   useEffect(() => {
@@ -156,7 +593,6 @@ export default function BannerManagerPage() {
         setChecking(false);
         return;
       }
-      // Avoid Supabase calls inside the auth callback; schedule only after sign-in.
       if (event === "SIGNED_IN") {
         window.setTimeout(() => {
           if (mounted)
@@ -181,12 +617,13 @@ export default function BannerManagerPage() {
     setBusy(false);
     setPassword("");
     if (error) setMessage(error.message);
-    // The SIGNED_IN listener runs verifyAdmin after the auth callback returns.
   }
+
   async function handleLogout() {
     const { error } = await supabase.auth.signOut();
     if (error) setMessage(error.message);
   }
+
   function chooseMedia(file: File | null) {
     if (!file) return;
     const supported = [
@@ -212,6 +649,7 @@ export default function BannerManagerPage() {
     }));
     setMessage("");
   }
+
   function resetForm() {
     setEditingId(null);
     setMediaFile(null);
@@ -219,6 +657,7 @@ export default function BannerManagerPage() {
     setForm({ ...blankForm, sort_order: banners.length });
     setMessage("");
   }
+
   function startEditing(banner: Banner) {
     setEditingId(banner.id);
     setMediaFile(null);
@@ -237,6 +676,7 @@ export default function BannerManagerPage() {
     setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
   function publicMediaUrl(path: string) {
     return supabase.storage.from("banner-media").getPublicUrl(path).data
       .publicUrl;
@@ -289,8 +729,8 @@ export default function BannerManagerPage() {
       const result = editingId
         ? await supabase.from("banners").update(payload).eq("id", editingId)
         : await supabase
-            .from("banners")
-            .insert({ ...payload, created_by: userId });
+          .from("banners")
+          .insert({ ...payload, created_by: userId });
       if (result.error) throw result.error;
       const successMessage = editingId
         ? "Banner updated successfully."
@@ -308,6 +748,7 @@ export default function BannerManagerPage() {
       setBusy(false);
     }
   }
+
   async function deleteBanner(banner: Banner) {
     if (!window.confirm(`Delete “${banner.title}”? This cannot be undone.`))
       return;
@@ -334,6 +775,7 @@ export default function BannerManagerPage() {
         administrator access…
       </div>
     );
+
   if (!isAdmin)
     return (
       <div className="flex min-h-[70vh] items-center justify-center p-5">
@@ -383,352 +825,531 @@ export default function BannerManagerPage() {
       </div>
     );
 
+  const isStorefrontStudioMode = heroContent.mode === "studio";
+
   return (
     <main className="min-h-screen bg-[#f7f7f5]">
+      {/* Top Header */}
       <header className="border-b border-stone-200 bg-white px-5 py-6 sm:px-8">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-red-700">
-              Store content
-            </p>
-            <h1 className="mt-1 text-2xl font-bold">Homepage banners</h1>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-red-700">
+                Storefront Management
+              </p>
+              <span className="text-stone-300">•</span>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isStorefrontStudioMode
+                ? "bg-purple-50 text-purple-700 border border-purple-200"
+                : "bg-amber-50 text-amber-800 border border-amber-200"
+                }`}>
+                {isStorefrontStudioMode ? "Storefront: Hero Studio Active" : "Storefront: Banner Carousel Active"}
+              </span>
+            </div>
+            <h1 className="mt-1 text-2xl font-bold text-stone-900">Hero Studio & Banners</h1>
             <p className="mt-1 text-sm text-stone-500">
-              Manage the images, videos and messages visitors see first.
+              Customize typography, individual glass containers, and appliance staging, or manage promotional carousel slides.
             </p>
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
+            >
+              <span>View Storefront</span>
+              <ExternalLink size={13} />
+            </Link>
             <button
-              onClick={() => void loadBanners()}
+              onClick={() => {
+                void loadBanners();
+                void loadHeroStudioData();
+              }}
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
             >
-              <RefreshCw size={15} /> Refresh
-            </button>
-            <button
-              onClick={resetForm}
-              className="inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              <Plus size={16} /> New banner
+              <RefreshCw size={13} />
+              <span>Refresh</span>
             </button>
             <button
               onClick={handleLogout}
-              className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold"
+              className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition"
             >
               Sign out
             </button>
           </div>
         </div>
-      </header>
-      <div className="mx-auto grid max-w-[1500px] gap-6 p-5 lg:grid-cols-[420px_1fr] sm:p-8">
-        <section className="h-fit rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          <div className="mb-5">
-            <h2 className="text-xl font-bold">
-              {editingId ? "Edit banner" : "Create a banner"}
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Add a message, choose media and control the rotation.
-            </p>
-          </div>
-          <form onSubmit={saveBanner} className="space-y-4">
-            <label className="block text-sm font-medium">
-              Banner title *
-              <input
-                className={fieldClass}
-                required
-                maxLength={150}
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Subtitle / description
-              <textarea
-                className={fieldClass}
-                rows={3}
-                maxLength={500}
-                value={form.subtitle}
-                onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-              />
-            </label>
-            <div
-              onDragEnter={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-                e.dataTransfer.dropEffect = "copy";
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                  setIsDragging(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                chooseMedia(e.dataTransfer.files?.[0] ?? null);
-              }}
-              className={`rounded-2xl border-2 border-dashed p-5 transition ${isDragging ? "border-red-600 bg-red-50" : "border-stone-300 bg-stone-50 hover:border-red-400"}`}
-            >
-              <label className="flex cursor-pointer flex-col items-center text-center">
-                <Upload size={24} className="text-red-700" />
-                <span className="mt-2 text-sm font-semibold">
-                  {isDragging
-                    ? "Drop media here"
-                    : mediaFile
-                      ? mediaFile.name
-                      : currentMediaPath
-                        ? "Replace current media or keep it"
-                        : "Drag an image or video here"}
-                </span>
-                <span className="mt-1 text-xs text-stone-500">
-                  Or browse · JPG, PNG, WebP, AVIF, MP4, WebM · 10 MB max
-                </span>
-                <input
-                  type="file"
-                  className="sr-only"
-                  accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                    chooseMedia(e.target.files?.[0] ?? null);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              {previewUrl && (
-                <div className="mt-4 border-t border-stone-200 pt-4">
-                  {form.media_type === "video" ? (
-                    <video
-                      src={previewUrl}
-                      controls
-                      className="max-h-56 w-full rounded-xl bg-stone-900 object-contain"
-                    />
-                  ) : (
-                    <img
-                      src={previewUrl}
-                      alt="Selected banner preview"
-                      className="max-h-56 w-full rounded-xl object-contain"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setMediaFile(null)}
-                    className="mt-2 text-sm font-semibold text-red-700"
-                  >
-                    Remove selected file
-                  </button>
-                </div>
-              )}
-              {!previewUrl && currentMediaPath && (
-                <div className="mt-4 border-t border-stone-200 pt-4">
-                  {form.media_type === "video" ? (
-                    <video
-                      src={publicMediaUrl(currentMediaPath)}
-                      controls
-                      className="max-h-56 w-full rounded-xl bg-stone-900 object-contain"
-                    />
-                  ) : (
-                    <img
-                      src={publicMediaUrl(currentMediaPath)}
-                      alt={form.alt_text || form.title}
-                      className="max-h-56 w-full rounded-xl object-contain"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-            <label className="block text-sm font-medium">
-              Image description (alt text)
-              <input
-                className={fieldClass}
-                value={form.alt_text}
-                onChange={(e) => setForm({ ...form, alt_text: e.target.value })}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm font-medium">
-                Button label
-                <input
-                  className={fieldClass}
-                  value={form.button_label}
-                  onChange={(e) =>
-                    setForm({ ...form, button_label: e.target.value })
-                  }
-                  placeholder="Shop now"
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Button destination
-                <input
-                  className={fieldClass}
-                  value={form.button_href}
-                  onChange={(e) =>
-                    setForm({ ...form, button_href: e.target.value })
-                  }
-                  placeholder="/products"
-                />
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm font-medium">
-                Display order
-                <input
-                  className={fieldClass}
-                  type="number"
-                  min="0"
-                  value={form.sort_order}
-                  onChange={(e) =>
-                    setForm({ ...form, sort_order: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Seconds per banner
-                <input
-                  className={fieldClass}
-                  type="number"
-                  min="2"
-                  max="30"
-                  value={form.display_seconds}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      display_seconds: Number(e.target.value),
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={(e) =>
-                  setForm({ ...form, is_active: e.target.checked })
-                }
-                className="h-4 w-4 accent-red-700"
-              />{" "}
-              Publish on public homepage
-            </label>
-            {message && (
-              <p role="status" className="break-words text-sm text-red-700">
-                {message}
-              </p>
+
+        {/* View Switcher Tabs */}
+        <div className="mx-auto max-w-[1500px] mt-6 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
+          <button
+            type="button"
+            onClick={() => setActiveView("studio")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-2xs ${activeView === "studio"
+              ? "bg-stone-900 text-white shadow-xs"
+              : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-50"
+              }`}
+          >
+            <Sparkles size={14} className={activeView === "studio" ? "text-amber-300" : "text-[#BD2031]"} />
+            <span>1. Hero Studio (Appliance Showcase)</span>
+            {isStorefrontStudioMode && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400" title="Active on live storefront" />
             )}
-            <div className="flex gap-2">
-              <button
-                disabled={busy}
-                className="flex-1 rounded-xl bg-red-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {busy
-                  ? "Saving…"
-                  : editingId
-                    ? "Save changes"
-                    : "Create banner"}
-              </button>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-semibold"
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">Your banners</h2>
-              <p className="mt-1 text-sm text-stone-500">
-                {banners.length} saved ·{" "}
-                {banners.filter((b) => b.is_active).length} enabled · ordered by
-                display order
-              </p>
-            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView("slides")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-2xs ${activeView === "slides"
+              ? "bg-stone-900 text-white shadow-xs"
+              : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-50"
+              }`}
+          >
+            <Layers size={14} className={activeView === "slides" ? "text-amber-300" : "text-stone-500"} />
+            <span>2. Promotional Carousel Slides ({banners.length})</span>
+            {!isStorefrontStudioMode && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400" title="Active on live storefront" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Toast Alert Notification */}
+      {toastMessage && (
+        <div className="mx-auto max-w-[1500px] px-5 sm:px-8 pt-4">
+          <div className={`p-4 rounded-xl border flex items-center justify-between text-xs font-semibold ${toastMessage.type === "success"
+            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+            : toastMessage.type === "error"
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-blue-50 border-blue-200 text-blue-800"
+            }`}>
+            <span>{toastMessage.text}</span>
             <button
-              onClick={() => void loadBanners()}
-              disabled={busy}
-              className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold"
+              type="button"
+              onClick={() => setToastMessage(null)}
+              className="text-stone-400 hover:text-stone-700 ml-4 font-bold"
             >
-              Refresh list
+              ✕
             </button>
           </div>
-          {banners.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-12 text-center">
-              <ImagePlus size={32} className="mx-auto text-stone-300" />
-              <h3 className="mt-3 font-semibold">No banners yet</h3>
-              <p className="mt-1 text-sm text-stone-500">
-                Create your first homepage banner using the form.
-              </p>
-            </div>
-          ) : (
-            banners.map((banner) => (
-              <article
-                key={banner.id}
-                className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"
-              >
-                <div className="grid md:grid-cols-[230px_1fr]">
-                  <div className="bg-stone-100">
-                    {banner.media_type === "video" ? (
-                      <video
-                        src={publicMediaUrl(banner.media_path)}
-                        controls
-                        className="h-full max-h-56 min-h-40 w-full object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={publicMediaUrl(banner.media_path)}
-                        alt={banner.alt_text ?? banner.title}
-                        className="h-full max-h-56 min-h-40 w-full object-cover"
-                      />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-start justify-between gap-4 p-5">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold">{banner.title}</h3>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${banner.is_active ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-600"}`}
-                        >
-                          {banner.is_active ? "Published" : "Draft"}
-                        </span>
-                      </div>
-                      {banner.subtitle && (
-                        <p className="mt-2 text-sm leading-6 text-stone-600">
-                          {banner.subtitle}
-                        </p>
+        </div>
+      )}
+
+      {/* Content Body */}
+      <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
+        {/* ===================================================================
+            VIEW 1: UPGRADED HERO STUDIO (Appliance Showcase & Glass Containers)
+           =================================================================== */}
+        {activeView === "studio" && (
+          <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 shadow-sm">
+            <HeroStudioEditor
+              content={heroContent}
+              onChange={(updated) => setHeroContent(updated)}
+              products={dbProducts}
+              banners={banners}
+              onSave={handleSaveHeroStudio}
+              isSaving={isSavingHero}
+              standalone={true}
+            />
+          </div>
+        )}
+
+        {/* ===================================================================
+            VIEW 2: PROMOTIONAL CAROUSEL SLIDES (Database Banners Manager)
+           =================================================================== */}
+        {activeView === "slides" && (
+          <div className="grid gap-6 lg:grid-cols-[420px_1fr]">
+            <section className="h-fit rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+              <div className="mb-5">
+                <h2 className="text-xl font-bold">
+                  {editingId ? "Edit banner" : "Create a banner"}
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Add a message, choose media and control the rotation.
+                </p>
+              </div>
+
+              <form onSubmit={saveBanner} className="space-y-4">
+                <label className="block text-sm font-medium">
+                  Banner title *
+                  <input
+                    className={fieldClass}
+                    required
+                    maxLength={150}
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  />
+                </label>
+                <label className="block text-sm font-medium">
+                  Subtitle / description
+                  <textarea
+                    className={fieldClass}
+                    rows={3}
+                    maxLength={500}
+                    value={form.subtitle}
+                    onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+                  />
+                </label>
+                <div
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                    e.dataTransfer.dropEffect = "copy";
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                      setIsDragging(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    chooseMedia(e.dataTransfer.files?.[0] ?? null);
+                  }}
+                  className={`rounded-2xl border-2 border-dashed p-5 transition ${isDragging ? "border-red-600 bg-red-50" : "border-stone-300 bg-stone-50 hover:border-red-400"}`}
+                >
+                  <label className="flex cursor-pointer flex-col items-center text-center">
+                    <Upload size={24} className="text-red-700" />
+                    <span className="mt-2 text-sm font-semibold">
+                      {isDragging
+                        ? "Drop media here"
+                        : mediaFile
+                          ? mediaFile.name
+                          : currentMediaPath
+                            ? "Replace current media or keep it"
+                            : "Drag an image or video here"}
+                    </span>
+                    <span className="mt-1 text-xs text-stone-500">
+                      Or browse · JPG, PNG, WebP, AVIF, MP4, WebM · 10 MB max
+                    </span>
+                    <input
+                      type="file"
+                      className="sr-only"
+                      accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                        chooseMedia(e.target.files?.[0] ?? null);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {previewUrl && (
+                    <div className="mt-4 border-t border-stone-200 pt-4">
+                      {form.media_type === "video" ? (
+                        <video
+                          src={previewUrl}
+                          controls
+                          className="max-h-56 w-full rounded-xl bg-stone-900 object-contain"
+                        />
+                      ) : (
+                        <Image
+                          src={previewUrl}
+                          alt="Selected banner preview"
+                          width={400}
+                          height={220}
+                          unoptimized
+                          className="max-h-56 w-full rounded-xl object-contain"
+                        />
                       )}
-                      <p className="mt-3 text-xs text-stone-500">
-                        Order {banner.sort_order} · {banner.display_seconds}s ·{" "}
-                        {banner.media_type}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
                       <button
-                        onClick={() => startEditing(banner)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold"
+                        type="button"
+                        onClick={() => setMediaFile(null)}
+                        className="mt-2 text-sm font-semibold text-red-700"
                       >
-                        <Pencil size={13} /> Edit
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => void deleteBanner(banner)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
-                      >
-                        <Trash2 size={13} /> Delete
+                        Remove selected file
                       </button>
                     </div>
-                  </div>
+                  )}
+                  {!previewUrl && currentMediaPath && (
+                    <div className="mt-4 border-t border-stone-200 pt-4">
+                      {form.media_type === "video" ? (
+                        <video
+                          src={publicMediaUrl(currentMediaPath)}
+                          controls
+                          className="max-h-56 w-full rounded-xl bg-stone-900 object-contain"
+                        />
+                      ) : (
+                        <Image
+                          src={publicMediaUrl(currentMediaPath)}
+                          alt={form.alt_text || form.title}
+                          width={400}
+                          height={220}
+                          unoptimized
+                          className="max-h-56 w-full rounded-xl object-contain"
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
-              </article>
-            ))
-          )}
-        </section>
+                <label className="block text-sm font-medium">
+                  Image description (alt text)
+                  <input
+                    className={fieldClass}
+                    value={form.alt_text}
+                    onChange={(e) => setForm({ ...form, alt_text: e.target.value })}
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-sm font-medium">
+                    Button label
+                    <input
+                      className={fieldClass}
+                      value={form.button_label}
+                      onChange={(e) =>
+                        setForm({ ...form, button_label: e.target.value })
+                      }
+                      placeholder="Shop now"
+                    />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Button destination
+                    <input
+                      className={fieldClass}
+                      value={form.button_href}
+                      onChange={(e) =>
+                        setForm({ ...form, button_href: e.target.value })
+                      }
+                      placeholder="/products"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-sm font-medium">
+                    Display order
+                    <input
+                      className={fieldClass}
+                      type="number"
+                      min="0"
+                      value={form.sort_order}
+                      onChange={(e) =>
+                        setForm({ ...form, sort_order: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Seconds per banner
+                    <input
+                      className={fieldClass}
+                      type="number"
+                      min="2"
+                      max="30"
+                      value={form.display_seconds}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          display_seconds: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(e) =>
+                      setForm({ ...form, is_active: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-red-700"
+                  />{" "}
+                  Publish on public homepage
+                </label>
+                {message && (
+                  <p role="status" className="break-words text-sm text-red-700">
+                    {message}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    disabled={busy}
+                    className="flex-1 rounded-xl bg-red-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 hover:bg-red-800 transition"
+                  >
+                    {busy
+                      ? "Saving…"
+                      : editingId
+                        ? "Save changes"
+                        : "Create banner"}
+                  </button>
+                  {editingId && (
+                    <button
+                      type="button"
+                      onClick={resetForm}
+                      className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-semibold hover:bg-stone-100 transition"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+            </section>
+
+            <section className="space-y-4">
+              {/* Promotional Carousel Management & Publish Control Card */}
+              <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-stone-200 shadow-xs">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-xl font-bold text-stone-900">Your Promotional Carousel Slides</h2>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                        !isStorefrontStudioMode
+                          ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                          : "bg-amber-100 text-amber-900 border border-amber-300"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          !isStorefrontStudioMode ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+                        }`}
+                      />
+                      <span>
+                        {!isStorefrontStudioMode
+                          ? "Published & Active on Storefront"
+                          : "Draft / Hero Studio Active"}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-stone-500 max-w-xl leading-relaxed">
+                    {banners.length} saved slides · {banners.filter((b) => b.is_active).length} active on rotation.{" "}
+                    {!isStorefrontStudioMode
+                      ? "Banner Carousel is live on the public storefront. Click 'Publish Carousel' to re-sync any newly customized slides."
+                      : "Storefront is currently displaying Hero Studio. Click 'Publish Carousel' below to set this carousel live on the homepage."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handlePublishCarousel()}
+                    disabled={isPublishingCarousel}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm disabled:opacity-50"
+                  >
+                    {isPublishingCarousel ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <Send size={15} />
+                    )}
+                    <span>{isPublishingCarousel ? "Publishing Carousel…" : "Publish Carousel"}</span>
+                  </button>
+                  <button
+                    onClick={() => void loadBanners()}
+                    disabled={busy}
+                    className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+                  >
+                    Refresh list
+                  </button>
+                </div>
+              </div>
+
+              {banners.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-12 text-center">
+                  <ImagePlus size={32} className="mx-auto text-stone-300" />
+                  <h3 className="mt-3 font-semibold">No banners yet</h3>
+                  <p className="mt-1 text-sm text-stone-500">
+                    Create your first homepage banner using the form.
+                  </p>
+                </div>
+              ) : (
+                banners.map((banner) => (
+                  <article
+                    key={banner.id}
+                    className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"
+                  >
+                    <div className="grid md:grid-cols-[230px_1fr]">
+                      <div className="bg-stone-100 relative min-h-[160px]">
+                        {banner.media_type === "video" ? (
+                          <video
+                            src={publicMediaUrl(banner.media_path)}
+                            controls
+                            className="h-full max-h-56 min-h-40 w-full object-contain"
+                          />
+                        ) : (
+                          <Image
+                            src={publicMediaUrl(banner.media_path)}
+                            alt={banner.alt_text ?? banner.title}
+                            fill
+                            unoptimized
+                            className="object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-start justify-between gap-4 p-5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-bold">{banner.title}</h3>
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${banner.is_active ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-600"}`}
+                            >
+                              {banner.is_active ? "Published" : "Draft"}
+                            </span>
+                            {banner.design && (
+                              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                <Sparkles size={10} />
+                                <span>Custom Layout &amp; Glass</span>
+                              </span>
+                            )}
+                          </div>
+                          {banner.subtitle && (
+                            <p className="mt-2 text-sm leading-6 text-stone-600">
+                              {banner.subtitle}
+                            </p>
+                          )}
+                          <p className="mt-3 text-xs text-stone-500">
+                            Order {banner.sort_order} · {banner.display_seconds}s ·{" "}
+                            {banner.media_type}
+                            {banner.design && ` · ${banner.design.layout} (${banner.design.direction})`}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openSlideDesignStudio(banner)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-xs font-bold text-purple-700 hover:bg-purple-100 transition shadow-2xs"
+                            title="Open Carousel Design Studio for this slide"
+                          >
+                            <Palette size={13} className="text-purple-600" />
+                            <span>Edit Design</span>
+                          </button>
+                          <button
+                            onClick={() => startEditing(banner)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold hover:bg-stone-50 transition"
+                          >
+                            <Pencil size={13} /> Edit
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() => void deleteBanner(banner)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50 hover:bg-red-50 transition"
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))
+              )}
+            </section>
+          </div>
+        )}
       </div>
+
+      {/* Per-Slide Carousel Design Studio Modal */}
+      {designingBanner && currentSlideDesign && (
+        <CarouselSlideDesignEditor
+          banner={designingBanner}
+          design={currentSlideDesign}
+          onChange={(updated) => setCurrentSlideDesign(updated)}
+          onSave={handleSaveSlideDesign}
+          onClose={() => {
+            setDesigningBanner(null);
+            setCurrentSlideDesign(null);
+          }}
+          isSaving={isSavingSlideDesign}
+        />
+      )}
     </main>
   );
 }
