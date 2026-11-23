@@ -32,12 +32,14 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Sliders,
   Tag,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { AdminDialog } from "@/components/admin/admin-dialog";
+import { ProductPageStudioDialog } from "@/components/admin/product-page-studio-dialog";
 
 type Category = {
   id: string;
@@ -244,6 +246,7 @@ export default function ProductsAdminPage() {
   const [primaryKey, setPrimaryKey] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
+  const [studioProduct, setStudioProduct] = useState<Product | null>(null);
   const [variantForm, setVariantForm] = useState({
     name: "",
     sku: "",
@@ -2449,6 +2452,13 @@ export default function ProductsAdminPage() {
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-2">
                             <button
+                              onClick={() => setStudioProduct(product)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition shadow-2xs"
+                              title="Customize storefront sections, engineering highlights, accessories, and specs"
+                            >
+                              <Sliders size={13} className="text-amber-700" /> Page Studio
+                            </button>
+                            <button
                               onClick={() => openVariantManager(product)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                             >
@@ -2665,6 +2675,15 @@ export default function ProductsAdminPage() {
           </form>
         </div>
       </AdminDialog>
+
+      <ProductPageStudioDialog
+        isOpen={Boolean(studioProduct)}
+        onClose={() => setStudioProduct(null)}
+        product={studioProduct}
+        onSaved={() => {
+          void loadData();
+        }}
+      />
     </main>
   );
 }
