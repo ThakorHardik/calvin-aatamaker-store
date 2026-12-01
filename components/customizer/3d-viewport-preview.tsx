@@ -11,6 +11,8 @@ import {
   Layers,
   Lock,
   LoaderCircle,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import type {
   Product3DModel,
@@ -24,10 +26,11 @@ interface ViewportPreviewProps {
   model: Product3DModel | null;
   surface: ProductPrintableSurface | null;
   layers: CanvasLayer[];
+  finish?: string;
 }
 
 import { renderCanonicalFlatArtworkDataUrl } from "@/lib/3d/canonical-artwork";
-import { resolveCustomizationAssetUrl } from "@/lib/3d/storage-assets";
+import { resolveCustomizationAssetUrl, resolve3DModelGlbUrl } from "@/lib/3d/storage-assets";
 
 // Canonical canvas texture resolution for 380mm x 620mm surface
 const CANVAS_TEX_W = 1024;
@@ -45,6 +48,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       model,
       surface,
       layers,
+      finish,
     },
     ref
   ) {
@@ -74,7 +78,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
   const targetCenter = useMemo(() => new THREE.Vector3(0, 0.440, 0), []);
 
   // ---------------------------------------------------------------------------
-  // 1. Offscreen Canvas Texture Rasterization from 2D Layers
+  // 1. Offscreen Canvas Texture Rasterization from 2D Layers & Selected Finish
   // ---------------------------------------------------------------------------
   const updateFrontSurfaceTexture = useCallback(() => {
     if (!frontPrintMeshRef.current || !offscreenCanvasRef.current) return;
@@ -83,12 +87,34 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     const ctx = cvs.getContext("2d");
     if (!ctx) return;
 
-    // Reset & fill base neutral dark coat
-    ctx.fillStyle = "#18181C";
+    // Reset & fill base finish coat reflecting customer choice
+    let baseColor = "#18181C"; // default matte charcoal
+    if (finish === "teak_grain") baseColor = "#8B4513";
+    else if (finish === "royal_walnut") baseColor = "#4A2E18";
+    else if (finish === "brushed_brass") baseColor = "#C5A059";
+
+    ctx.fillStyle = baseColor;
     ctx.fillRect(0, 0, CANVAS_TEX_W, CANVAS_TEX_H);
 
+    // Subtle grain or metallic gradient sheen
+    if (finish === "teak_grain" || finish === "royal_walnut") {
+      const grainGrad = ctx.createLinearGradient(0, 0, CANVAS_TEX_W, CANVAS_TEX_H);
+      grainGrad.addColorStop(0, "rgba(255,255,255,0.06)");
+      grainGrad.addColorStop(0.5, "rgba(0,0,0,0.14)");
+      grainGrad.addColorStop(1, "rgba(255,255,255,0.05)");
+      ctx.fillStyle = grainGrad;
+      ctx.fillRect(0, 0, CANVAS_TEX_W, CANVAS_TEX_H);
+    } else if (finish === "brushed_brass") {
+      const brassGrad = ctx.createLinearGradient(0, 0, CANVAS_TEX_W, 0);
+      brassGrad.addColorStop(0, "rgba(255,245,210,0.22)");
+      brassGrad.addColorStop(0.5, "rgba(180,130,40,0.18)");
+      brassGrad.addColorStop(1, "rgba(255,245,210,0.15)");
+      ctx.fillStyle = brassGrad;
+      ctx.fillRect(0, 0, CANVAS_TEX_W, CANVAS_TEX_H);
+    }
+
     // Subtle edge guideline / safe-margin tint (for visual orientation)
-    ctx.strokeStyle = "#2A2A32";
+    ctx.strokeStyle = finish === "brushed_brass" ? "#96782E" : "#2A2A32";
     ctx.lineWidth = 4;
     ctx.strokeRect(30, 30, CANVAS_TEX_W - 60, CANVAS_TEX_H - 60);
 
@@ -168,7 +194,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     if (printTextureRef.current) {
       printTextureRef.current.needsUpdate = true;
     }
-  }, [layers]);
+  }, [finish, layers]);
 
   // Update texture whenever layers change
   useEffect(() => {
@@ -205,13 +231,21 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     cameraRef.current = camera;
 
     // 3. Renderer with ACES Filmic tone mapping & soft shadow maps
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      preserveDrawingBuffer: true,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        preserveDrawingBuffer: true,
+        powerPreference: "high-performance",
+      });
+    } catch (e) {
+      console.warn("WebGL initialization failed:", e);
+      setLoadError("3D WebGL preview unavailable in this environment.");
+      setLoadingModel(false);
+      return;
+    }
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -289,14 +323,20 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     printTexture.flipY = false;
     printTextureRef.current = printTexture;
 
-    // 7. Load GLB Model (Prototype fallback: /models/calvin-compact-01-prototype.glb)
-    const modelUrl =
-      model?.glb_storage_path && model.status === "published"
-        ? model.glb_storage_path
-        : "/models/calvin-compact-01-prototype.glb";
+    // 7. Load GLB Model (Dynamic storage resolution with prototype fallback)
+    const modelUrl = model?.glb_storage_path
+      ? resolve3DModelGlbUrl(model.glb_storage_path)
+      : "/models/calvin-compact-01-prototype.glb";
 
     setLoadingModel(true);
     setLoadError(null);
+
+    // Target mesh names from dynamic model configuration
+    const targetSurfaceName = (surface?.mesh_target_name || model?.front_mesh_name || "Front_Print_Surface").trim();
+    const targetSurfaceLower = targetSurfaceName.toLowerCase();
+    const targetLogoName = "calvin_fixed_logo";
+
+    let hasFoundSurfaceMesh = false;
 
     const loader = new GLTFLoader();
     loader.load(
@@ -306,24 +346,37 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         modelRootRef.current = root;
         scene.add(root);
 
-        // Identify Front_Print_Surface and apply CanvasTexture
+        // Dynamic surface & logo mesh identification
         root.traverse((node) => {
           if ((node as THREE.Mesh).isMesh) {
             const mesh = node as THREE.Mesh;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
 
-            if (mesh.name === "Front_Print_Surface") {
+            const meshName = (mesh.name || "").trim();
+            const meshNameLower = meshName.toLowerCase();
+
+            // Match customizable front surface
+            if (
+              meshNameLower === targetSurfaceLower ||
+              (targetSurfaceLower.includes("front_print_surface") && meshNameLower.includes("front_print_surface")) ||
+              (!hasFoundSurfaceMesh && meshNameLower.includes("print_surface"))
+            ) {
               frontPrintMeshRef.current = mesh;
               mesh.material = new THREE.MeshStandardMaterial({
                 map: printTexture,
                 roughness: 0.35,
                 metalness: 0.05,
               });
+              hasFoundSurfaceMesh = true;
             }
 
             // Fixed CALVIN Company Branding
-            if (mesh.name === "Calvin_Fixed_Logo") {
+            if (
+              meshNameLower === targetLogoName ||
+              meshNameLower.includes("calvin_fixed_logo") ||
+              meshNameLower.includes("fixed_logo")
+            ) {
               new THREE.TextureLoader().load(
                 "/images/calvin-aatamaker-logo.png",
                 (tex) => {
@@ -341,14 +394,18 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
           }
         });
 
+        if (!hasFoundSurfaceMesh) {
+          console.warn(`[ViewportPreview] Warning: Target printable mesh "${targetSurfaceName}" not found in model hierarchy. Checked ${modelUrl}`);
+        }
+
         // Trigger first texture rasterization
         updateFrontSurfaceTexture();
         setLoadingModel(false);
       },
       undefined,
       (err) => {
-        console.error("Failed to load 3D prototype GLB:", err);
-        setLoadError("Unable to load 3D prototype asset. Using fallback preview.");
+        console.error("Failed to load 3D GLB model:", err);
+        setLoadError("Unable to load 3D model asset. Please ensure the GLB file is published and accessible.");
         setLoadingModel(false);
       }
     );
@@ -384,6 +441,20 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         cancelAnimationFrame(animFrameIdRef.current);
       }
       resizeObserver.disconnect();
+      if (modelRootRef.current) {
+        modelRootRef.current.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            if (m.geometry) m.geometry.dispose();
+            if (m.material) {
+              if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
+              else m.material.dispose();
+            }
+          }
+        });
+        scene.remove(modelRootRef.current);
+        modelRootRef.current = null;
+      }
       controls.dispose();
       renderer.dispose();
       groundGeo.dispose();
@@ -392,7 +463,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         printTextureRef.current.dispose();
       }
     };
-  }, [model, targetCenter, updateFrontSurfaceTexture]);
+  }, [model, surface, targetCenter, updateFrontSurfaceTexture]);
 
   // ---------------------------------------------------------------------------
   // 3. Camera Preset Controls
@@ -419,6 +490,23 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
 
   const resetCamera = () => {
     setCameraPreset("perspective");
+  };
+
+  const zoomIn = () => {
+    const controls = controlsRef.current;
+    const camera = cameraRef.current;
+    if (!controls || !camera) return;
+    camera.position.lerp(targetCenter, 0.2);
+    controls.update();
+  };
+
+  const zoomOut = () => {
+    const controls = controlsRef.current;
+    const camera = cameraRef.current;
+    if (!controls || !camera) return;
+    const dir = camera.position.clone().sub(targetCenter).normalize();
+    camera.position.addScaledVector(dir, 0.3);
+    controls.update();
   };
 
   // ---------------------------------------------------------------------------
@@ -495,6 +583,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       },
       captureFlatArtworkSnapshot: async (): Promise<string> => {
         return renderCanonicalFlatArtworkDataUrl(layers, {
+          finish: finish || "matte_black",
           imageElementGetter: (url) => imageElementCache.current.get(url) || null,
         });
       },
@@ -502,7 +591,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         updateFrontSurfaceTexture();
       },
     }),
-    [layers, targetCenter, updateFrontSurfaceTexture]
+    [finish, layers, targetCenter, updateFrontSurfaceTexture]
   );
 
   const printableWidth = surface?.physical_width_mm || 380;
@@ -518,11 +607,14 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
             360° Interactive Orbit
           </span>
           <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-mono text-stone-700 border border-stone-200">
-            CALVIN-COMPACT-01
+            {model?.model_code || "CALVIN-COMPACT-01"}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-amber-100 border border-amber-300/80 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 tracking-wide">
+            Development Prototype
           </span>
         </div>
 
-        {/* Camera View Angle Buttons */}
+        {/* Camera View Angle Buttons & Zoom Controls */}
         <div className="flex items-center gap-1 bg-stone-100/90 p-1 rounded-xl border border-stone-200">
           <button
             type="button"
@@ -556,6 +648,23 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
             }`}
           >
             Right
+          </button>
+          <div className="h-4 w-px bg-stone-300 mx-0.5" />
+          <button
+            type="button"
+            onClick={zoomIn}
+            title="Zoom In"
+            className="p-1 rounded-lg text-stone-500 hover:text-amber-700 hover:bg-stone-200 transition-all"
+          >
+            <ZoomIn size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={zoomOut}
+            title="Zoom Out"
+            className="p-1 rounded-lg text-stone-500 hover:text-amber-700 hover:bg-stone-200 transition-all"
+          >
+            <ZoomOut size={13} />
           </button>
           <button
             type="button"

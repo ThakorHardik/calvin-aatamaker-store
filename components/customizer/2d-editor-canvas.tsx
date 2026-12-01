@@ -43,6 +43,7 @@ import {
   isPlacementSafeFromProtectedBranding,
 } from "@/lib/3d/canonical-design";
 import { resolveCustomizationAssetUrl, getOrCreateGuestToken } from "@/lib/3d/storage-assets";
+import { saveLocalArtworkBlob } from "@/lib/3d/artwork-cache";
 
 interface EditorCanvasProps {
   surfaceWidthMm: number;
@@ -375,6 +376,14 @@ export function EditorCanvas({
       updateLayers(next);
       setSelectedLayerId(newLayer.id);
 
+      // Automatically backup to local IndexedDB for large photo blobs
+      void saveLocalArtworkBlob(layerId, {
+        blob: file,
+        filename: file.name,
+        mimeType: file.type || "image/jpeg",
+        sizeBytes: file.size,
+      });
+
       // Async storage upload via API with persistent guest session token
       const guestToken = getOrCreateGuestToken();
       const formData = new FormData();
@@ -409,7 +418,7 @@ export function EditorCanvas({
           }
         })
         .catch((err) => {
-          console.warn("Async storage upload failed (local fallback preserved):", err);
+          console.warn("Async storage upload failed (IndexedDB local fallback preserved):", err);
         });
     };
     img.src = localUrl;

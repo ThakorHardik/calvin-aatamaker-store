@@ -6,21 +6,27 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
+  BookmarkCheck,
+  Box,
+  Camera,
+  Check,
   ChevronDown,
+  ChevronRight,
   Info,
+  Layers,
   LoaderCircle,
   Package,
+  Palette,
+  Rotate3d,
   RotateCcw,
+  Save,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Type,
   Wheat,
-  Camera,
-  Palette,
-  Rotate3d,
   Zap,
-  Save,
-  BookmarkCheck,
 } from "lucide-react";
 
 import { EditorCanvas } from "@/components/customizer/2d-editor-canvas";
@@ -28,6 +34,7 @@ import { ViewportPreview, type ViewportPreviewHandle } from "@/components/custom
 import type {
   CanvasLayer,
   TextLayer,
+  PhotoLayer,
   Product3DModel,
   ProductPrintableSurface,
 } from "@/types/3d-model";
@@ -52,7 +59,7 @@ import {
 import { buildImmutableCustomizationSnapshot } from "@/lib/3d/order-snapshot";
 import { renderCanonicalFlatArtworkDataUrl } from "@/lib/3d/canonical-artwork";
 import { extractStoragePath, resolveCustomizationAssetUrl } from "@/lib/3d/storage-assets";
-import type { PhotoLayer } from "@/types/3d-model";
+import { sanitizeLayersForLocalStorage } from "@/lib/3d/artwork-cache";
 
 type ProductImage = {
   id: string;
@@ -94,6 +101,47 @@ type Product = {
   product_variants: ProductVariant[];
 };
 
+export type CustomizationStep = "options" | "personalise" | "preview" | "review";
+
+interface StepConfig {
+  id: CustomizationStep;
+  stepNumber: number;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+}
+
+const CUSTOMIZATION_STEPS: StepConfig[] = [
+  {
+    id: "options",
+    stepNumber: 1,
+    title: "1. Model & Options",
+    shortTitle: "Options",
+    subtitle: "Select machine options and configurations",
+  },
+  {
+    id: "personalise",
+    stepNumber: 2,
+    title: "2. Personalise Door",
+    shortTitle: "Artwork",
+    subtitle: "Add custom inscription or photo onto door",
+  },
+  {
+    id: "preview",
+    stepNumber: 3,
+    title: "3. 3D Inspection",
+    shortTitle: "3D View",
+    subtitle: "Explore your custom appliance in full 360°",
+  },
+  {
+    id: "review",
+    stepNumber: 4,
+    title: "4. Review & Order",
+    shortTitle: "Review",
+    subtitle: "Confirm your build and add to cart",
+  },
+];
+
 const DEFAULT_FALLBACK_CONFIG: ProductCustomizationConfig = {
   enabled: true,
   mode: "demonstration",
@@ -101,41 +149,7 @@ const DEFAULT_FALLBACK_CONFIG: ProductCustomizationConfig = {
   allow_text_tools: true,
   max_photo_size_mb: 10,
   max_text_layers: 5,
-  fields: [
-    {
-      id: "front_panel_finish",
-      type: "swatch",
-      label: "Cabinet Door & Panel Finish",
-      help_text: "Select handcrafted timber veneer or architectural matte finish.",
-      required: true,
-      options: [
-        { id: "opt_matte_black", value: "matte_black", label: "Midnight Matte Charcoal", price_delta: 0, swatch_color: "#18181C" },
-        { id: "opt_teak_grain", value: "teak_grain", label: "Natural Warm Teak", price_delta: 1500, swatch_color: "#8B4513" },
-        { id: "opt_royal_walnut", value: "royal_walnut", label: "Royal Dark Walnut", price_delta: 2200, swatch_color: "#4A2E18" },
-        { id: "opt_brushed_brass", value: "brushed_brass", label: "Champagne Brushed Metallic", price_delta: 3500, swatch_color: "#D4AF37" },
-      ],
-    },
-    {
-      id: "sieve_mesh_grade",
-      type: "select",
-      label: "Specialized Flour Mesh Kit",
-      help_text: "Included stone-grinding sieve assortment for different grains.",
-      required: true,
-      options: [
-        { id: "opt_std_sieve", value: "standard_assortment", label: "Complete 7-Sieve Domestic Kit (Standard)", price_delta: 0 },
-        { id: "opt_micro_sieve", value: "micro_flour_sieve", label: "Ultra-Fine Bakery & Gluten-Free Sieve Kit", price_delta: 750 },
-        { id: "opt_heavy_millets", value: "millets_multi_grain", label: "Coarse Millets & Multi-Grain Grinding Kit", price_delta: 850 },
-      ],
-    },
-    {
-      id: "family_name_engraving",
-      type: "text",
-      label: "Bespoke Brass Door Inscription",
-      help_text: "Custom family name or kitchen inscription (up to 30 characters).",
-      required: false,
-      max_length: 30,
-    },
-  ],
+  fields: [],
 };
 
 function formatINR(value: number) {
@@ -159,9 +173,14 @@ function storageImageUrl(path: string | null | undefined): string {
 
 /**
  * Generates an instantaneous client-side 2D preview thumbnail of the customized machine
- * with the matte black chassis, door panel, customer artwork, and official CALVIN logo applied.
+ * with the selected finish, door panel, customer artwork, and official CALVIN logo applied.
  */
-function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, height = 400): string {
+function generateDesignThumbnailDataUrl(
+  layers: CanvasLayer[],
+  finish = "matte_black",
+  width = 280,
+  height = 400
+): string {
   if (typeof document === "undefined") return "";
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -203,7 +222,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
   ctx.roundRect(machX, machY, machW, machH, [8, 8, 4, 4]);
   ctx.fill();
 
-  // Outer cabinet bevel stroke
   ctx.strokeStyle = "#383844";
   ctx.lineWidth = 1.5;
   ctx.stroke();
@@ -220,17 +238,21 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
   const doorW = machW - 24;
   const doorH = machH - 32;
 
-  // Door background
+  // Door background matching selected finish
+  let doorBase = "#191920";
+  if (finish === "teak_grain") doorBase = "#8B4513";
+  else if (finish === "royal_walnut") doorBase = "#4A2E18";
+  else if (finish === "brushed_brass") doorBase = "#C5A059";
+
   const doorGrad = ctx.createLinearGradient(doorX, doorY, doorX, doorY + doorH);
-  doorGrad.addColorStop(0, "#191920");
-  doorGrad.addColorStop(1, "#14141A");
+  doorGrad.addColorStop(0, doorBase);
+  doorGrad.addColorStop(1, finish === "matte_black" ? "#14141A" : doorBase);
   ctx.fillStyle = doorGrad;
   ctx.beginPath();
   ctx.roundRect(doorX, doorY, doorW, doorH, 4);
   ctx.fill();
 
-  // Door edge bevel
-  ctx.strokeStyle = "#2D2D38";
+  ctx.strokeStyle = finish === "brushed_brass" ? "#96782E" : "#2D2D38";
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
@@ -248,16 +270,14 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
   const printMarginY = 8;
   const printX = doorX + printMarginX;
   const printY = doorY + printMarginY;
-  const printW = doorW - printMarginX * 2 - 8; // Leave space for handle
+  const printW = doorW - printMarginX * 2 - 8;
   const printH = doorH - printMarginY * 2;
 
-  // Clip artwork strictly inside the door panel area
   ctx.save();
   ctx.beginPath();
   ctx.rect(printX, printY, printW, printH);
   ctx.clip();
 
-  // Draw customer layers in zIndex order
   const sorted = [...layers].filter((l) => l.visible).sort((a, b) => a.zIndex - b.zIndex);
   for (const layer of sorted) {
     ctx.save();
@@ -274,7 +294,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
 
     if (layer.type === "photo") {
       const photoLayer = layer as { imageUrl: string; crop?: { x: number; y: number; width: number; height: number } };
-      // Attempt to find cached or loaded img element in DOM
       const domImg = document.querySelector(`img[src="${photoLayer.imageUrl}"]`) as HTMLImageElement | null;
       if (domImg && domImg.complete && domImg.naturalWidth > 0) {
         if (photoLayer.crop) {
@@ -287,7 +306,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
           ctx.drawImage(domImg, -lw / 2, -lh / 2, lw, lh);
         }
       } else {
-        // High quality photo frame with subtle golden border
         ctx.fillStyle = "#2D3748";
         ctx.fillRect(-lw / 2, -lh / 2, lw, lh);
         ctx.strokeStyle = "#D97706";
@@ -309,7 +327,7 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
     }
     ctx.restore();
   }
-  ctx.restore(); // End door clipping
+  ctx.restore();
 
   // 9. Official CALVIN Brand Logo at Upper Center of Door
   const logoW = Math.min(68, doorW * 0.44);
@@ -317,7 +335,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
   const logoX = doorX + (doorW - logoW) / 2;
   const logoY = doorY + 8;
 
-  // Background badge plate
   ctx.fillStyle = "rgba(18, 18, 22, 0.95)";
   ctx.beginPath();
   ctx.roundRect(logoX - 4, logoY - 2, logoW + 8, logoH + 4, 3);
@@ -326,7 +343,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
   ctx.lineWidth = 0.8;
   ctx.stroke();
 
-  // Try drawing the official transparent logo image from DOM
   const logoDom = document.querySelector(`img[src*="calvin-aatamaker-logo.png"]`) as HTMLImageElement | null;
   if (logoDom && logoDom.complete && logoDom.naturalWidth > 0) {
     ctx.drawImage(logoDom, logoX, logoY, logoW, logoH);
@@ -337,17 +353,6 @@ function generateDesignThumbnailDataUrl(layers: CanvasLayer[], width = 280, heig
     ctx.textBaseline = "middle";
     ctx.fillText("CALVIN", logoX + logoW / 2, logoY + logoH / 2);
   }
-
-  // 10. Prototype Demonstration Badge in bottom corner
-  ctx.fillStyle = "rgba(24, 24, 28, 0.85)";
-  ctx.beginPath();
-  ctx.roundRect(width - 94, height - 22, 86, 16, 4);
-  ctx.fill();
-  ctx.fillStyle = "#F59E0B";
-  ctx.font = "bold 8px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("PROTOTYPE PREVIEW", width - 51, height - 14);
 
   return canvas.toDataURL("image/png");
 }
@@ -377,8 +382,11 @@ function PersonalizationStudioContent() {
   const [activeDesignId, setActiveDesignId] = useState<string>(editDesignIdParam || "");
   const viewportRef = useRef<ViewportPreviewHandle>(null);
 
+  // Stepper State (Guided 4-Step Customer Journey)
+  const [currentStep, setCurrentStep] = useState<CustomizationStep>("options");
+  const [visualStageMode, setVisualStageMode] = useState<"3d" | "2d" | "photos">("3d");
+
   // 3D Model & Printable Surface State
-  const [activePreviewTab, setActivePreviewTab] = useState<"2d_studio" | "3d_orbit" | "photos">("3d_orbit");
   const [modelProfile, setModelProfile] = useState<Product3DModel | null>(null);
   const [surfaceProfile, setSurfaceProfile] = useState<ProductPrintableSurface | null>(null);
   const [canvasLayers, setCanvasLayers] = useState<CanvasLayer[]>([]);
@@ -467,7 +475,6 @@ function PersonalizationStudioContent() {
         .eq("is_active", true)
         .maybeSingle();
 
-      // If the column customization_config is not yet migrated in Supabase, retry with base columns
       if (queryResult.error && queryResult.error.message.includes("customization_config")) {
         console.warn("customization_config column pending migration, querying base product columns:", queryResult.error.message);
         queryResult = await supabase
@@ -478,7 +485,6 @@ function PersonalizationStudioContent() {
           .maybeSingle();
       }
 
-      // If requested slug didn't match directly, but slug is the demo alias, check if the real DB product exists with the generated suffix (e.g. compact-domestic-aatamaker-20c2f7)
       if (!queryResult.data && !queryResult.error && slug === "compact-domestic-aatamaker") {
         let altResult = await supabase
           .from("products")
@@ -511,7 +517,9 @@ function PersonalizationStudioContent() {
           window.location.hostname === "127.0.0.1" ||
           process.env.NODE_ENV === "development");
       const isDemoSlug =
-        slug === "compact-domestic-aatamaker" || slug === "calvin-compact-01";
+        slug.includes("compact-domestic-aatamaker") ||
+        slug === "calvin-compact-01" ||
+        slug.includes("mini-compact");
 
       if (queryError) {
         if (isLocalDev && isDemoSlug) {
@@ -535,29 +543,48 @@ function PersonalizationStudioContent() {
 
       if (!data) {
         console.warn("Customization product query fallback to demo catalog:", slug);
-        const fallback = initialProducts.find((p) => p.slug === slug) || initialProducts[0];
+        const isMini = slug.includes("mini-compact");
+        const fallback = isMini
+          ? {
+              id: "aat-002",
+              name: "CALVIN Mini Compact Domestic Flour Mill",
+              slug: slug,
+              category: "Compact range",
+              description: "Ultra-compact kitchen tabletop flour mill for small modern families.",
+              price: 14999,
+              image: "/images/compact-atta-chakki.jpeg",
+              dimensions: { height: "65 cm", width: "35 cm", depth: "28 cm" },
+              badge: "Tabletop model",
+              customisable: true,
+              active: true,
+              stock: 8,
+            }
+          : (initialProducts.find((p) => p.slug === slug || slug.includes(p.slug)) || initialProducts[0]);
         typedProduct = {
           id: fallback.id,
           category_id: null,
           name: fallback.name,
           slug: fallback.slug,
-          sku: "CALVIN-COMPACT-01",
+          sku: isMini ? "CALVIN-MINI-01" : "CALVIN-COMPACT-01",
           short_description: fallback.description,
           description: fallback.description,
           price: fallback.price,
           compare_at_price: null,
           stock_quantity: fallback.stock,
-          dimensions_cm: { height: "88", width: "48", depth: "34" },
-          weight_kg: 45,
+          dimensions_cm: fallback.dimensions
+            ? {
+              height: fallback.dimensions.height.replace(/[^0-9.]/g, ""),
+              width: fallback.dimensions.width.replace(/[^0-9.]/g, ""),
+              depth: fallback.dimensions.depth.replace(/[^0-9.]/g, ""),
+            }
+            : null,
+          weight_kg: null,
           is_customisable: true,
           is_featured: true,
           customization_config: DEFAULT_FALLBACK_CONFIG,
           categories: { name: fallback.category },
           product_images: [{ id: "img-1", storage_path: fallback.image, alt_text: fallback.name, is_primary: true, sort_order: 1 }],
-          product_variants: [
-            { id: "var-1", name: "Standard Domestic 1 HP", sku: "CALVIN-COMPACT-1HP", price: fallback.price, stock_quantity: 12, options: {}, is_active: true, sort_order: 1 },
-            { id: "var-2", name: "Heavy Duty 1.25 HP", sku: "CALVIN-COMPACT-125HP", price: fallback.price + 2500, stock_quantity: 8, options: {}, is_active: true, sort_order: 2 },
-          ],
+          product_variants: [],
         };
       } else {
         const sortedImages = [...(data.product_images ?? [])].sort((a, b) => {
@@ -586,27 +613,65 @@ function PersonalizationStudioContent() {
 
       // Fetch 3D Model and Printable Surface Profile
       try {
-        const { data: modelData } = await supabase
-          .from("product_3d_models")
-          .select("*")
-          .eq("product_id", typedProduct.id)
-          .order("version", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        let loadedModel: Product3DModel | null = null;
+        let loadedSurface: ProductPrintableSurface | null = null;
 
-        if (modelData) {
-          setModelProfile(modelData as Product3DModel);
-          const { data: surfData } = await supabase
-            .from("product_printable_surfaces")
+        const configuredModelId = typedProduct.customization_config?.model_id;
+        const configuredSurfaceId = typedProduct.customization_config?.surface_id;
+
+        // 1. Try fetching assigned model by ID if specified in product customization_config
+        if (configuredModelId) {
+          const { data: byId } = await supabase
+            .from("product_3d_models")
             .select("*")
-            .eq("model_id", modelData.id)
-            .eq("surface_key", "front_door_panel")
+            .eq("id", configuredModelId)
             .maybeSingle();
-          if (surfData) {
-            setSurfaceProfile(surfData as ProductPrintableSurface);
+          if (byId) loadedModel = byId as Product3DModel;
+        }
+
+        // 2. Fallback: query latest model linked by product_id
+        if (!loadedModel) {
+          const { data: byProd } = await supabase
+            .from("product_3d_models")
+            .select("*")
+            .eq("product_id", typedProduct.id)
+            .order("version", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (byProd) loadedModel = byProd as Product3DModel;
+        }
+
+        // 3. Fetch printable surface profile
+        if (loadedModel) {
+          if (configuredSurfaceId) {
+            const { data: sById } = await supabase
+              .from("product_printable_surfaces")
+              .select("*")
+              .eq("id", configuredSurfaceId)
+              .maybeSingle();
+            if (sById) loadedSurface = sById as ProductPrintableSurface;
           }
-        } else {
-          // Initialize fallback prototype profile for CALVIN-COMPACT-01
+          if (!loadedSurface) {
+            const { data: sByModel } = await supabase
+              .from("product_printable_surfaces")
+              .select("*")
+              .eq("model_id", loadedModel.id)
+              .maybeSingle();
+            if (sByModel) loadedSurface = sByModel as ProductPrintableSurface;
+          }
+        }
+
+        // 4. Backward Compatibility: If no DB model assigned, preserve prototype for compact product family
+        const isCompactFamily =
+          (typedProduct.slug.includes("compact-domestic-aatamaker") ||
+            typedProduct.slug === "calvin-compact-01" ||
+            (typedProduct.sku ? typedProduct.sku.toUpperCase().includes("COMPACT") : false)) &&
+          !typedProduct.slug.includes("mini-compact");
+
+        if (loadedModel) {
+          setModelProfile(loadedModel);
+          setSurfaceProfile(loadedSurface);
+        } else if (isCompactFamily) {
           setModelProfile({
             id: "m-compact-01",
             product_id: typedProduct.id,
@@ -648,12 +713,16 @@ function PersonalizationStudioContent() {
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           });
+        } else {
+          // Explicit unassigned state: Product isolation
+          setModelProfile(null);
+          setSurfaceProfile(null);
         }
       } catch (mErr) {
-        console.warn("3D model registry lookup skipped or awaiting migration:", mErr);
+        console.warn("3D model registry lookup skipped:", mErr);
       }
 
-      // Check if variant parameter matches an available variant, otherwise select first in stock
+      // Variant parameter matching
       const availableVariants = typedProduct.product_variants || [];
       const matchedVariant = availableVariants.find((v) => v.id === initialVariantParam);
       if (matchedVariant) {
@@ -698,10 +767,8 @@ function PersonalizationStudioContent() {
             const targetDesign = editDesignIdParam
               ? parsed[editDesignIdParam]
               : (parsed[prod.id] ||
-                 parsed[prod.slug] ||
-                 (slug ? parsed[slug] : null) ||
-                 parsed["327d5d70-ec43-4d28-9aff-cd1de77a23c5"] ||
-                 parsed["aat-001"]);
+                parsed[prod.slug] ||
+                (slug ? parsed[slug] : null));
             if (targetDesign && Array.isArray(targetDesign.layers)) {
               loadedLayers = targetDesign.layers;
               loadedOptions = targetDesign.options || null;
@@ -709,7 +776,6 @@ function PersonalizationStudioContent() {
             }
           }
 
-          // If not in localStorage, check Supabase customer_designs for authenticated customer
           if (!loadedLayers) {
             try {
               const { data: { user } } = await supabase.auth.getUser();
@@ -746,7 +812,6 @@ function PersonalizationStudioContent() {
           }
 
           if (loadedLayers && Array.isArray(loadedLayers)) {
-            // Re-resolve permanent storage paths to fresh signed URLs so expired tokens never break canvas
             const restoredLayers: CanvasLayer[] = loadedLayers.map((l) => {
               if (l.type === "photo") {
                 const p = l as PhotoLayer;
@@ -774,154 +839,11 @@ function PersonalizationStudioContent() {
         }
       };
 
-      // Restore saved design from localStorage if editDesignId exists or prior session was cached
       await restoreDesignLayers(typedProduct);
     } catch (err: unknown) {
-      const isLocalDev =
-        typeof window !== "undefined" &&
-        (window.location.hostname === "localhost" ||
-          window.location.hostname === "127.0.0.1" ||
-          process.env.NODE_ENV === "development");
-      const isDemoSlug =
-        slug === "compact-domestic-aatamaker" || slug === "calvin-compact-01";
-
-      if (isLocalDev && isDemoSlug) {
-        console.warn("Failed to query product for customization from Supabase, applying fallback demo setup:", err);
-        const fallback = initialProducts.find((p) => p.slug === slug) || initialProducts[0];
-        if (fallback) {
-        const typedProduct: Product = {
-          id: fallback.id,
-          category_id: null,
-          name: fallback.name,
-          slug: fallback.slug,
-          sku: "CALVIN-COMPACT-01",
-          short_description: fallback.description,
-          description: fallback.description,
-          price: fallback.price,
-          compare_at_price: null,
-          stock_quantity: fallback.stock,
-          dimensions_cm: { height: "88", width: "48", depth: "34" },
-          weight_kg: 45,
-          is_customisable: true,
-          is_featured: true,
-          customization_config: DEFAULT_FALLBACK_CONFIG,
-          categories: { name: fallback.category },
-          product_images: [{ id: "img-1", storage_path: fallback.image, alt_text: fallback.name, is_primary: true, sort_order: 1 }],
-          product_variants: [
-            { id: "var-1", name: "Standard Domestic 1 HP", sku: "CALVIN-COMPACT-1HP", price: fallback.price, stock_quantity: 12, options: {}, is_active: true, sort_order: 1 },
-            { id: "var-2", name: "Heavy Duty 1.25 HP", sku: "CALVIN-COMPACT-125HP", price: fallback.price + 2500, stock_quantity: 8, options: {}, is_active: true, sort_order: 2 },
-          ],
-        };
-        setProduct(typedProduct);
-        setSelectedVariantId("var-1");
-        setModelProfile({
-          id: "m-compact-01",
-          product_id: typedProduct.id,
-          model_code: "CALVIN-COMPACT-01",
-          name: "CALVIN Compact Domestic Flour Mill",
-          version: 1,
-          status: "draft",
-          is_active: true,
-          dimensions_mm: { width: 480, height: 880, depth: 340 },
-          glb_storage_path: "/models/calvin-compact-01-prototype.glb",
-          thumbnail_path: "/models/renders/perspective_3qtr.png",
-          front_mesh_name: "Front_Print_Surface",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
-        setSurfaceProfile({
-          id: "s-front-01",
-          model_id: "m-compact-01",
-          surface_key: "front_door_panel",
-          surface_name: "Front Door Panel",
-          mesh_target_name: "Front_Print_Surface",
-          material_slot_name: "mat_front_print",
-          physical_width_mm: 380,
-          physical_height_mm: 620,
-          safe_margins_mm: { top: 15, bottom: 25, left: 15, right: 15, bleed: 3 },
-          fixed_branding: {
-            enabled: true,
-            locked: true,
-            brand_text: "CALVIN",
-            position: "top_center",
-            offset_x_mm: 0,
-            offset_y_mm: 35,
-            width_mm: 120,
-            height_mm: 30,
-          },
-          uv_mapping: { uv_channel: 0, u_min: 0, u_max: 1, v_min: 0, v_max: 1, flip_y: false, rotation_deg: 0 },
-          cutout_zones: [],
-          status: "calibrated",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
-
-        // Initialize default option selections for fallback
-        const fbConfig = typedProduct.customization_config?.enabled && typedProduct.customization_config?.fields?.length
-          ? typedProduct.customization_config
-          : DEFAULT_FALLBACK_CONFIG;
-        const fbInitialValues: Record<string, string | number | boolean | null> = {};
-        for (const field of fbConfig.fields) {
-          if (field.required && field.options && field.options.length > 0) {
-            fbInitialValues[field.id] = field.options[0].value;
-          } else {
-            fbInitialValues[field.id] = "";
-          }
-        }
-        setCustomValues(fbInitialValues);
-
-        // Restore saved layers in fallback mode
-        if (typeof window !== "undefined") {
-          try {
-            const rawSaved = localStorage.getItem("calvin-customer-designs");
-            if (rawSaved) {
-              const parsed = JSON.parse(rawSaved) as Record<
-                string,
-                {
-                  layers?: CanvasLayer[];
-                  options?: Record<string, string | number | boolean | null>;
-                  designId?: string;
-                }
-              >;
-              const targetDesign = editDesignIdParam
-                ? parsed[editDesignIdParam]
-                : (parsed[typedProduct.id] ||
-                   parsed[typedProduct.slug] ||
-                   (slug ? parsed[slug] : null) ||
-                   parsed["327d5d70-ec43-4d28-9aff-cd1de77a23c5"] ||
-                   parsed["aat-001"]);
-              if (targetDesign && Array.isArray(targetDesign.layers)) {
-                const restoredLayers: CanvasLayer[] = targetDesign.layers.map((l) => {
-                  if (l.type === "photo") {
-                    const p = l as PhotoLayer;
-                    const permanentPath = p.storagePath || extractStoragePath(p.imageUrl) || "";
-                    const freshUrl = resolveCustomizationAssetUrl(permanentPath || p.imageUrl);
-                    return {
-                      ...p,
-                      storagePath: permanentPath || p.storagePath,
-                      imageUrl: freshUrl || p.imageUrl,
-                    };
-                  }
-                  return l;
-                });
-                setCanvasLayers(restoredLayers);
-                if (targetDesign.options) {
-                  setCustomValues((prev) => ({ ...prev, ...targetDesign.options }));
-                }
-                if (targetDesign.designId) {
-                  setActiveDesignId(targetDesign.designId);
-                }
-              }
-            }
-          } catch (e) {
-            console.warn("Could not load cached design in fallback mode:", e);
-          }
-        }
-        return;
-      }
-    }
-    setError("Unable to load product personalization studio. Please try again.");
-  } finally {
+      console.warn("Product loading fallback:", err);
+      setError("Unable to load product personalisation studio. Please try again.");
+    } finally {
       setLoading(false);
     }
   }, [slug, initialVariantParam, editDesignIdParam]);
@@ -938,11 +860,58 @@ function PersonalizationStudioContent() {
 
   // Resolved customization configuration
   const activeConfig: ProductCustomizationConfig = useMemo(() => {
-    if (product?.customization_config?.enabled && product.customization_config.fields?.length) {
-      return product.customization_config;
+    if (product?.customization_config?.enabled) {
+      return {
+        ...product.customization_config,
+        fields: Array.isArray(product.customization_config.fields) ? product.customization_config.fields : [],
+      };
     }
     return DEFAULT_FALLBACK_CONFIG;
   }, [product]);
+
+  // Determine whether this product supports an options/finish configuration step
+  const hasOptionsStep = useMemo(() => {
+    const hasVariants = (product?.product_variants?.length ?? 0) > 0;
+    const hasConfigFields = (activeConfig.fields?.length ?? 0) > 0;
+    return hasVariants || hasConfigFields;
+  }, [product, activeConfig]);
+
+  // Dynamic step configuration based on supported options
+  const steps = useMemo<StepConfig[]>(() => {
+    if (hasOptionsStep) {
+      return CUSTOMIZATION_STEPS;
+    }
+    return [
+      {
+        id: "personalise",
+        stepNumber: 1,
+        title: "1. Personalise Door",
+        shortTitle: "Artwork",
+        subtitle: "Add custom inscription or photo onto door",
+      },
+      {
+        id: "preview",
+        stepNumber: 2,
+        title: "2. 3D Inspection",
+        shortTitle: "3D View",
+        subtitle: "Explore your custom appliance in full 360°",
+      },
+      {
+        id: "review",
+        stepNumber: 3,
+        title: "3. Review & Order",
+        shortTitle: "Review",
+        subtitle: "Confirm your build and add to cart",
+      },
+    ];
+  }, [hasOptionsStep]);
+
+  // Automatically advance to personalise if options step is not supported
+  useEffect(() => {
+    if (product && !hasOptionsStep && currentStep === "options") {
+      setCurrentStep("personalise");
+    }
+  }, [product, hasOptionsStep, currentStep]);
 
   // Price calculations
   const basePrice = selectedVariant?.price !== null && selectedVariant?.price !== undefined
@@ -956,6 +925,42 @@ function PersonalizationStudioContent() {
   const finalUnitPrice = basePrice + customizationPriceDelta;
   const currentStock = selectedVariant ? selectedVariant.stock_quantity : (product?.stock_quantity ?? 0);
   const isAvailable = currentStock > 0;
+
+  // Selected cabinet finish key for texture mapping (only if defined in product fields)
+  const hasFinishField = (activeConfig.fields || []).some((f) => f.id === "front_panel_finish");
+  const selectedFinish =
+    hasFinishField &&
+      typeof customValues.front_panel_finish === "string" &&
+      customValues.front_panel_finish
+      ? customValues.front_panel_finish
+      : undefined;
+
+  // Verified dimensions and weight formatting
+  const formattedDimensions = useMemo(() => {
+    if (product?.dimensions_cm && typeof product.dimensions_cm === "object") {
+      const d = product.dimensions_cm as Record<string, unknown>;
+      const width = d.width ? String(d.width).trim() : null;
+      const depth = d.depth ? String(d.depth).trim() : null;
+      const height = d.height ? String(d.height).trim() : null;
+      if (width && depth && height) {
+        return `${width} × ${depth} × ${height} cm`;
+      }
+    }
+    if (modelProfile?.dimensions_mm) {
+      const { width, depth, height } = modelProfile.dimensions_mm;
+      if (width && depth && height) {
+        return `${width} × ${depth} × ${height} mm`;
+      }
+    }
+    return null;
+  }, [product, modelProfile]);
+
+  const formattedWeight = useMemo(() => {
+    if (typeof product?.weight_kg === "number" && product.weight_kg > 0) {
+      return `${product.weight_kg} kg`;
+    }
+    return null;
+  }, [product]);
 
   function handleFieldValueChange(fieldId: string, val: string | number | boolean | null) {
     setCustomValues((prev) => ({ ...prev, [fieldId]: val }));
@@ -982,14 +987,19 @@ function PersonalizationStudioContent() {
     setTimeout(() => setToastMessage(null), 3000);
   }
 
-  /**
-   * Uploads canvas thumbnail to Supabase Storage via secure server upload API.
-   * Returns clean signed URL and permanent storage path, falling back gracefully to dataUrl.
-   */
+  // Synchronize visual stage mode with current step
+  useEffect(() => {
+    if (currentStep === "personalise") {
+      setVisualStageMode("2d");
+    } else if (currentStep === "preview" || currentStep === "options" || currentStep === "review") {
+      setVisualStageMode("3d");
+    }
+  }, [currentStep]);
+
   async function uploadPreviewToStorage(
     dataUrl: string,
     designId: string
-  ): Promise<{ url: string; storagePath: string }> {
+  ): Promise<{ url: string; storagePath: string; error?: string }> {
     if (!dataUrl || !dataUrl.startsWith("data:")) return { url: dataUrl, storagePath: dataUrl };
     try {
       const res = await fetch("/api/customizations/upload", {
@@ -1010,20 +1020,18 @@ function PersonalizationStudioContent() {
           };
         }
       }
-    } catch (err) {
+      return { url: dataUrl, storagePath: "", error: "Upload failed on server." };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
       console.warn("Preview storage upload fallback to local dataUrl:", err);
+      return { url: dataUrl, storagePath: "", error: msg };
     }
-    return { url: dataUrl, storagePath: "" };
   }
 
-  /**
-   * Uploads canonical flat artwork (380x620mm surface) to Supabase Storage via secure server upload API.
-   * Returns clean signed URL and permanent storage path, falling back gracefully to dataUrl.
-   */
   async function uploadArtworkToStorage(
     dataUrl: string,
     designId: string
-  ): Promise<{ url: string; storagePath: string }> {
+  ): Promise<{ url: string; storagePath: string; error?: string }> {
     if (!dataUrl || !dataUrl.startsWith("data:")) return { url: dataUrl, storagePath: dataUrl };
     try {
       const res = await fetch("/api/customizations/upload", {
@@ -1044,16 +1052,14 @@ function PersonalizationStudioContent() {
           };
         }
       }
-    } catch (err) {
+      return { url: dataUrl, storagePath: "", error: "Upload failed on server." };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
       console.warn("Artwork storage upload fallback to local dataUrl:", err);
+      return { url: dataUrl, storagePath: "", error: msg };
     }
-    return { url: dataUrl, storagePath: "" };
   }
 
-  /**
-   * Persists design to local storage and Supabase customer_designs (when authenticated).
-   * Stores permanent storage path rather than temporary signed URL.
-   */
   async function persistDesignRecord(
     designId: string,
     previewUrl: string,
@@ -1070,6 +1076,8 @@ function PersonalizationStudioContent() {
           return {
             ...p,
             storagePath: extracted || p.storagePath,
+            // If imageUrl is raw dataUrl > 50KB, strip from localStorage copy to prevent quota error
+            imageUrl: extracted || (p.imageUrl.startsWith("data:") && p.imageUrl.length > 50000 ? "" : p.imageUrl),
           };
         }
         return l;
@@ -1090,19 +1098,21 @@ function PersonalizationStudioContent() {
         updatedAt: new Date().toISOString(),
       };
 
-      // Save to localStorage
       if (typeof window !== "undefined") {
-        const raw = localStorage.getItem("calvin-customer-designs");
-        const store = raw ? JSON.parse(raw) : {};
-        store[designId] = designDoc;
-        store[product.id] = designDoc; // latest for product
-        if (product.slug) {
-          store[product.slug] = designDoc;
+        try {
+          const raw = localStorage.getItem("calvin-customer-designs");
+          const store = raw ? JSON.parse(raw) : {};
+          store[designId] = designDoc;
+          store[product.id] = designDoc;
+          if (product.slug) {
+            store[product.slug] = designDoc;
+          }
+          localStorage.setItem("calvin-customer-designs", JSON.stringify(store));
+        } catch (storageErr) {
+          console.warn("LocalStorage save design draft quota warning:", storageErr);
         }
-        localStorage.setItem("calvin-customer-designs", JSON.stringify(store));
       }
 
-      // If user is authenticated, save to Supabase customer_designs
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         await supabase.from("customer_designs").upsert({
@@ -1127,7 +1137,7 @@ function PersonalizationStudioContent() {
         });
       }
     } catch (err) {
-      console.warn("Design persistence background warning:", err);
+      console.warn("Design persistence warning:", err);
     }
   }
 
@@ -1137,7 +1147,6 @@ function PersonalizationStudioContent() {
     const designId = activeDesignId || crypto.randomUUID();
     setActiveDesignId(designId);
 
-    // 1. Capture actual 3D WebGL render of the machine with customer design
     let rawPreview = "";
     try {
       if (viewportRef.current) {
@@ -1148,10 +1157,9 @@ function PersonalizationStudioContent() {
       console.warn("3D snapshot capture error during save:", e);
     }
     if (!rawPreview) {
-      rawPreview = generateDesignThumbnailDataUrl(canvasLayers);
+      rawPreview = generateDesignThumbnailDataUrl(canvasLayers, selectedFinish);
     }
 
-    // 2. Capture canonical flat artwork (380x620 mm door panel)
     let rawArtwork = "";
     try {
       if (viewportRef.current?.captureFlatArtworkSnapshot) {
@@ -1159,11 +1167,11 @@ function PersonalizationStudioContent() {
         if (snap) rawArtwork = snap;
       }
     } catch (e) {
-      console.warn("Flat artwork snapshot capture error during save:", e);
+      console.warn("Flat artwork snapshot error:", e);
     }
     if (!rawArtwork) {
       rawArtwork = await renderCanonicalFlatArtworkDataUrl(canvasLayers, {
-        finish: (customValues.front_panel_finish as string) || "matte_black",
+        finish: selectedFinish,
       });
     }
 
@@ -1179,16 +1187,34 @@ function PersonalizationStudioContent() {
       artworkResult.storagePath
     );
     setSavingDesign(false);
-    showToast("✓ Custom design saved successfully!");
+    if (previewResult.error || artworkResult.error) {
+      showToast("Design saved locally in browser drafts (cloud sync pending).");
+    } else {
+      showToast("✓ Custom design saved to your drafts!");
+    }
   }
 
   async function executeAddToCartOrBuyNow(isBuyNow = false) {
     if (!product) return;
 
-    // Validate submission against authoritative schema
+    // Check if any visible photo layer is still uploading to cloud storage
+    const pendingPhotoUpload = canvasLayers.some(
+      (l) => l.visible && l.type === "photo" && !(l as PhotoLayer).storagePath && (l as PhotoLayer).imageUrl.startsWith("blob:")
+    );
+    if (pendingPhotoUpload) {
+      setValidationError("Please wait a moment while your artwork finishes uploading to cloud storage.");
+      setCurrentStep("personalise");
+      return;
+    }
+
     const validation = validateCustomizationSubmission(activeConfig, customValues);
     if (!validation.valid) {
       setValidationError(validation.error);
+      if (hasOptionsStep) {
+        setCurrentStep("options");
+      } else {
+        setCurrentStep("personalise");
+      }
       return;
     }
 
@@ -1201,7 +1227,6 @@ function PersonalizationStudioContent() {
       const variant = selectedVariant;
       const cleanVariantId = variant?.id ?? null;
 
-      // Compute deterministic design fingerprint of the current canvas artwork & options
       const currentFingerprint = computeDesignFingerprint(
         product.id,
         cleanVariantId,
@@ -1209,7 +1234,6 @@ function PersonalizationStudioContent() {
         customValues
       );
 
-      // Check if an existing cart line item ALREADY has this exact design fingerprint
       const existingMatchingItem = savedItems.find(
         (it) =>
           it.isCustomized &&
@@ -1218,12 +1242,9 @@ function PersonalizationStudioContent() {
           it.customisationDetails?._design_fingerprint === currentFingerprint
       );
 
-      // Rule B: If the exact same customization already exists in the cart, reuse its designId
-      // Rule C: If the design was edited or is new, generate a fresh immutable designId
       const designId = existingMatchingItem?.designId || crypto.randomUUID();
       setActiveDesignId(designId);
 
-      // 1. Capture actual 3D WebGL render of the machine with customer design
       let rawPreview = "";
       try {
         if (viewportRef.current) {
@@ -1231,13 +1252,12 @@ function PersonalizationStudioContent() {
           if (snap) rawPreview = snap;
         }
       } catch (e) {
-        console.warn("3D snapshot capture error during add to cart:", e);
+        console.warn("3D snapshot error:", e);
       }
       if (!rawPreview) {
-        rawPreview = generateDesignThumbnailDataUrl(canvasLayers);
+        rawPreview = generateDesignThumbnailDataUrl(canvasLayers, selectedFinish);
       }
 
-      // 2. Capture canonical flat artwork (380x620 mm door panel)
       let rawArtwork = "";
       try {
         if (viewportRef.current?.captureFlatArtworkSnapshot) {
@@ -1245,22 +1265,25 @@ function PersonalizationStudioContent() {
           if (snap) rawArtwork = snap;
         }
       } catch (e) {
-        console.warn("Flat artwork snapshot capture error during add to cart:", e);
+        console.warn("Flat artwork error:", e);
       }
       if (!rawArtwork) {
         rawArtwork = await renderCanonicalFlatArtworkDataUrl(canvasLayers, {
-          finish: (validation.cleanValues.front_panel_finish as string) || "matte_black",
+          finish: selectedFinish,
         });
       }
 
-      // Upload both visual snapshots in parallel
       const [previewResult, artworkResult] = await Promise.all([
         uploadPreviewToStorage(rawPreview, designId),
         uploadArtworkToStorage(rawArtwork, designId),
       ]);
       const previewThumbnail = previewResult.url;
 
-      // Build complete, immutable customization snapshot
+      // Sanitize layers to ensure 5MB-10MB base64 data URLs are stripped from localStorage snapshot
+      const sanitizedLayers = sanitizeLayersForLocalStorage(
+        canvasLayers as unknown as Array<Record<string, unknown>>
+      );
+
       const snapshot = buildImmutableCustomizationSnapshot({
         designId,
         designFingerprint: currentFingerprint,
@@ -1271,7 +1294,7 @@ function PersonalizationStudioContent() {
           width: surfaceProfile?.physical_width_mm || 380,
           height: surfaceProfile?.physical_height_mm || 620,
         },
-        layers: canvasLayers as unknown as Array<Record<string, unknown>>,
+        layers: sanitizedLayers,
         options: validation.cleanValues,
         priceDelta: customizationPriceDelta,
         summary: formatCustomisationSummary(validation.cleanValues),
@@ -1281,7 +1304,6 @@ function PersonalizationStudioContent() {
         flatArtworkUrl: artworkResult.url,
       });
 
-      // Persist design snapshot
       await persistDesignRecord(
         designId,
         previewResult.url,
@@ -1349,15 +1371,15 @@ function PersonalizationStudioContent() {
         nextItems = savedItems.map((it, idx) =>
           idx === existingIndex
             ? {
-                ...it,
-                quantity: Math.min(currentStock, it.quantity + quantity),
-                unitPrice: finalUnitPrice,
-                baseUnitPrice: basePrice,
-                customisationPriceDelta: customizationPriceDelta,
-                customisationSummary: summary,
-                customPreviewUrl: previewThumbnail,
-                customisationDetails: cleanCustomDetails,
-              }
+              ...it,
+              quantity: Math.min(currentStock, it.quantity + quantity),
+              unitPrice: finalUnitPrice,
+              baseUnitPrice: basePrice,
+              customisationPriceDelta: customizationPriceDelta,
+              customisationSummary: summary,
+              customPreviewUrl: previewThumbnail,
+              customisationDetails: cleanCustomDetails,
+            }
             : it
         );
       } else {
@@ -1372,7 +1394,7 @@ function PersonalizationStudioContent() {
         showToast("✓ Customized aatamaker added to your cart!");
         setTimeout(() => {
           router.push("/cart");
-        }, 600);
+        }, 500);
       }
     } catch (err: unknown) {
       console.error("Failed to add customized item to cart:", err);
@@ -1385,7 +1407,7 @@ function PersonalizationStudioContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--paper)] flex flex-col justify-between">
+      <div className="min-h-screen bg-[#FDFBF7] flex flex-col justify-between">
         <StorefrontHeader />
         <div className="flex flex-1 items-center justify-center py-24 text-stone-500">
           <LoaderCircle size={28} className="animate-spin text-[#b91f32] mr-3" />
@@ -1398,7 +1420,7 @@ function PersonalizationStudioContent() {
 
   if (error || !product) {
     return (
-      <div className="min-h-screen bg-[var(--paper)] flex flex-col justify-between">
+      <div className="min-h-screen bg-[#FDFBF7] flex flex-col justify-between">
         <StorefrontHeader />
         <div className="mx-auto max-w-xl py-20 px-4 text-center">
           <Package size={48} className="mx-auto text-stone-400 mb-4" />
@@ -1417,7 +1439,7 @@ function PersonalizationStudioContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] flex flex-col justify-between">
+    <div className="min-h-screen bg-[#FDFBF7] flex flex-col justify-between selection:bg-amber-100 selection:text-amber-900 pb-20 lg:pb-0">
       <StorefrontHeader />
 
       {/* Floating Toast Notification */}
@@ -1428,19 +1450,19 @@ function PersonalizationStudioContent() {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl w-full px-4 sm:px-6 py-6 sm:py-8 flex-1">
-        {/* Navigation Breadcrumb & Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-stone-200">
-          <div className="flex items-center gap-3">
+      <main className="mx-auto max-w-7xl w-full px-4 sm:px-6 py-4 sm:py-6 flex-1">
+        {/* Navigation Breadcrumb & Utility Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-200">
+          <div className="flex items-center gap-2.5">
             <Link
               href={`/products/${product.slug}`}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900 transition"
             >
               <ArrowLeft size={14} />
-              Back to Product Overview
+              <span>Back to Overview</span>
             </Link>
             <span className="text-stone-300">/</span>
-            <span className="text-xs font-bold text-stone-800">
+            <span className="text-xs font-bold text-stone-900">
               Personalisation Studio
             </span>
           </div>
@@ -1450,7 +1472,7 @@ function PersonalizationStudioContent() {
               type="button"
               onClick={handleSaveDesign}
               disabled={savingDesign}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition shadow-2xs"
             >
               {savingDesign ? <LoaderCircle size={13} className="animate-spin text-amber-600" /> : <Save size={13} />}
               <span>Save Draft</span>
@@ -1459,7 +1481,7 @@ function PersonalizationStudioContent() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition shadow-2xs"
             >
               <RotateCcw size={13} />
               <span>Reset</span>
@@ -1467,22 +1489,74 @@ function PersonalizationStudioContent() {
           </div>
         </div>
 
-        {/* Studio Main Workspace Grid */}
+        {/* ========================================================================= */}
+        {/* GUIDED CUSTOMER JOURNEY STEPPER BAR                                       */}
+        {/* ========================================================================= */}
+        <div className="mt-4 bg-white rounded-2xl border border-stone-200/80 p-3 sm:p-4 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+            {steps.map((step, idx) => {
+              const isActive = currentStep === step.id;
+              const isPast =
+                steps.findIndex((s) => s.id === currentStep) > idx;
+
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => setCurrentStep(step.id)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition text-left shrink-0 sm:flex-1 ${isActive
+                    ? "bg-amber-50/80 border border-amber-500/40 shadow-xs"
+                    : isPast
+                      ? "hover:bg-stone-50 text-stone-700"
+                      : "opacity-65 hover:opacity-100 text-stone-500"
+                    }`}
+                >
+                  <span
+                    className={`h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold transition shrink-0 ${isActive
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : isPast
+                        ? "bg-stone-900 text-white"
+                        : "bg-stone-100 text-stone-500 border border-stone-200"
+                      }`}
+                  >
+                    {isPast ? <Check size={14} strokeWidth={2.5} /> : step.stepNumber}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs font-bold truncate text-stone-900">
+                      {step.title}
+                    </span>
+                    <span className="hidden md:block text-[10px] text-stone-500 truncate">
+                      {step.subtitle}
+                    </span>
+                  </div>
+                  {idx < steps.length - 1 && (
+                    <ChevronRight size={14} className="text-stone-300 ml-auto hidden sm:block shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ========================================================================= */}
+        {/* MAIN WORKSPACE GRID                                                       */}
+        {/* ========================================================================= */}
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Interactive 2D & 3D Visualizer */}
-          <section className="lg:col-span-7 xl:col-span-7 space-y-4">
-            <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-              {/* Viewport Mode Switcher Tabs */}
+          {/* ----------------------------------------------------------------------- */}
+          {/* LEFT COLUMN: HERO 3D VIEWPORT / 2D CANVAS STAGE                         */}
+          {/* ----------------------------------------------------------------------- */}
+          <section className="lg:col-span-7 xl:col-span-7 space-y-4 lg:sticky lg:top-24">
+            <div className="rounded-2xl border border-stone-200 bg-white p-3 sm:p-4 shadow-sm">
+              {/* Stage Top Bar: Mode Toggles */}
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setActivePreviewTab("3d_orbit")}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                      activePreviewTab === "3d_orbit"
-                        ? "bg-amber-600 text-white shadow-xs"
-                        : "text-stone-600 hover:bg-stone-100"
-                    }`}
+                    onClick={() => setVisualStageMode("3d")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "3d"
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "text-stone-600 hover:bg-stone-100"
+                      }`}
                   >
                     <Rotate3d size={14} />
                     <span>3D Orbit View</span>
@@ -1490,39 +1564,63 @@ function PersonalizationStudioContent() {
 
                   <button
                     type="button"
-                    onClick={() => setActivePreviewTab("2d_studio")}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                      activePreviewTab === "2d_studio"
-                        ? "bg-amber-600 text-white shadow-xs"
-                        : "text-stone-600 hover:bg-stone-100"
-                    }`}
+                    onClick={() => {
+                      setVisualStageMode("2d");
+                      if (currentStep !== "personalise") setCurrentStep("personalise");
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "2d"
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "text-stone-600 hover:bg-stone-100"
+                      }`}
                   >
                     <Palette size={14} />
-                    <span>2D Surface Editor</span>
+                    <span>2D Door Artwork</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setActivePreviewTab("photos")}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                      activePreviewTab === "photos"
-                        ? "bg-amber-600 text-white shadow-xs"
-                        : "text-stone-600 hover:bg-stone-100"
-                    }`}
+                    onClick={() => setVisualStageMode("photos")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "photos"
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "text-stone-600 hover:bg-stone-100"
+                      }`}
                   >
                     <Camera size={14} />
-                    <span>Reference Photos</span>
+                    <span>Machine Photos</span>
                   </button>
                 </div>
 
-                <span className="hidden sm:inline-block text-[10px] font-mono font-semibold text-stone-500">
-                  {surfaceProfile ? `${surfaceProfile.physical_width_mm}×${surfaceProfile.physical_height_mm} mm` : "380×620 mm"}
-                </span>
+                <div className="flex items-center gap-2">
+                  {canvasLayers.filter((l) => l.visible).length > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                      <Layers size={11} className="text-amber-600" />
+                      {canvasLayers.filter((l) => l.visible).length} artwork layer(s)
+                    </span>
+                  )}
+                  {surfaceProfile && (
+                    <span className="hidden sm:inline-block text-[10px] font-mono font-semibold text-stone-500">
+                      {surfaceProfile.physical_width_mm}×{surfaceProfile.physical_height_mm} mm
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Viewport Content */}
-              {activePreviewTab === "2d_studio" && (
-                <div className="mt-4">
+              {/* Viewport: 2D Editor Canvas */}
+              {visualStageMode === "2d" && (
+                <div className="mt-3">
+                  <div className="mb-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-950 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-amber-600 shrink-0" />
+                      Add text or photos below. Everything syncs to the 3D model automatically.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setVisualStageMode("3d")}
+                      className="px-2 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 transition shrink-0"
+                    >
+                      Peek 3D →
+                    </button>
+                  </div>
                   <EditorCanvas
                     surfaceWidthMm={surfaceProfile?.physical_width_mm || 380}
                     surfaceHeightMm={surfaceProfile?.physical_height_mm || 620}
@@ -1543,328 +1641,724 @@ function PersonalizationStudioContent() {
                 </div>
               )}
 
-              {/* ViewportPreview stays rendered so WebGL context remains warm and capture3DSnapshot is available */}
-              <div
-                className={
-                  activePreviewTab === "3d_orbit"
-                    ? "mt-4 block"
-                    : "fixed -left-[9999px] top-0 pointer-events-none w-[640px] h-[640px] opacity-0"
-                }
-                aria-hidden={activePreviewTab !== "3d_orbit"}
-              >
-                <ViewportPreview
-                  ref={viewportRef}
-                  model={modelProfile}
-                  surface={surfaceProfile}
-                  layers={canvasLayers}
-                />
-              </div>
-
-              {activePreviewTab === "photos" && (
-                <div className="mt-4 space-y-3">
-                  <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs text-stone-600 flex items-center gap-2">
-                    <Info size={14} className="text-amber-600 shrink-0" />
-                    <span className="font-medium">
-                      Reference Images — Final product images will be updated after physical model verification.
-                    </span>
-                  </div>
-                  <div className="relative flex min-h-[360px] items-center justify-center rounded-2xl bg-[#f8f5ef] p-6">
-                  {product.product_images.length > 0 ? (
-                    <Image
-                      src={storageImageUrl(product.product_images[selectedImage]?.storage_path)}
-                      alt={product.product_images[selectedImage]?.alt_text || product.name}
-                      width={560}
-                      height={560}
-                      priority
-                      className="max-h-[380px] w-auto object-contain transition-all duration-300"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-stone-400">
-                      <Package size={48} strokeWidth={1.5} />
-                      <span className="mt-2 text-xs">Machine reference photo</span>
-                    </div>
-                  )}
-
-                  {product.product_images.length > 1 && (
-                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 p-1.5 rounded-xl bg-white/80 backdrop-blur-xs border border-stone-200">
-                      {product.product_images.map((img, idx) => (
-                        <button
-                          key={img.id}
-                          type="button"
-                          onClick={() => setSelectedImage(idx)}
-                          className={`h-10 w-10 rounded-lg overflow-hidden border transition ${
-                            selectedImage === idx ? "border-amber-600 ring-2 ring-amber-500/20" : "border-stone-200 opacity-60"
-                          }`}
-                        >
-                          <Image
-                            src={storageImageUrl(img.storage_path)}
-                            alt=""
-                            width={40}
-                            height={40}
-                            className="h-full w-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              {/* Viewport: 3D Viewport with Prototype & Unassigned State Handling */}
+              {!modelProfile && visualStageMode === "3d" ? (
+                <div className="mt-3 flex flex-col items-center justify-center rounded-2xl border border-stone-200 bg-[#FAF9F6] p-8 text-center min-h-[440px]">
+                  <Box className="h-10 w-10 text-stone-400 mb-3" />
+                  <h4 className="text-sm font-semibold text-stone-800">3D Model Preview Pending Configuration</h4>
+                  <p className="text-xs text-stone-500 mt-1 max-w-sm">
+                    A verified 3D CAD appliance model has not yet been assigned to {product.name}. You can still customize your cabinet finish, sieve assortment, and personal engraving in the options panel.
+                  </p>
                 </div>
-              </div>
-            )}
-            </div>
-
-            {/* Demonstration Prototype Mode Notice */}
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 flex items-start gap-2.5">
-              <ShieldCheck size={16} className="text-amber-700 shrink-0 mt-0.5" />
-              <div className="leading-relaxed">
-                <span className="font-bold text-amber-900 block">Demonstration Prototype Studio</span>
-                <span>
-                  Interactive 3D personalization uses the CALVIN-COMPACT-01 prototype (provisional dimensions: 480 × 340 × 880 mm). All customer text and photo layouts are rendered onto the 3D model surface in real time and preserved during checkout.
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Right Column: Customization Controls & Actions */}
-          <section className="lg:col-span-5 xl:col-span-5 space-y-6">
-            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs space-y-6">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-[11px] font-semibold text-stone-700">
-                  <Wheat size={12} className="text-amber-600" />
-                  {product.categories?.name || "Domestic Aatamaker"}
-                </span>
-
-                <h1 className="mt-2 text-xl sm:text-2xl font-bold text-stone-900">
-                  {product.name}
-                </h1>
-
-                <p className="mt-1 text-xs text-stone-500">
-                  {product.short_description || "Bespoke stone-ground domestic flour mill with custom cabinet artwork."}
-                </p>
-              </div>
-
-              {/* Price Breakdown Card */}
-              <div className="rounded-xl border border-stone-100 bg-stone-50/60 p-4 space-y-2">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-stone-500">Base Machine Price</span>
-                  <span className="font-mono text-sm text-stone-700">{formatINR(basePrice)}</span>
-                </div>
-
-                {customizationPriceDelta > 0 && (
-                  <div className="flex items-baseline justify-between text-amber-800">
-                    <span className="text-xs flex items-center gap-1">
-                      <Sparkles size={11} className="text-amber-600" />
-                      Personalization Options
-                    </span>
-                    <span className="font-mono text-sm font-semibold">+{formatINR(customizationPriceDelta)}</span>
-                  </div>
-                )}
-
-                <div className="border-t border-stone-200/80 pt-2 flex items-baseline justify-between">
-                  <span className="text-sm font-bold text-stone-900">Total Unit Price</span>
-                  <span className="text-xl font-bold text-stone-900 font-mono">{formatINR(finalUnitPrice)}</span>
-                </div>
-              </div>
-
-              {/* Variant Selector */}
-              {product.product_variants.length > 0 && (
-                <div>
-                  <label htmlFor="variant-select" className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-2">
-                    Machine Model / Variant
-                  </label>
-                  <div className="relative">
-                    <select
-                      id="variant-select"
-                      value={selectedVariantId}
-                      onChange={(e) => setSelectedVariantId(e.target.value)}
-                      className="w-full appearance-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
-                    >
-                      {product.product_variants.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.name} {v.price ? `(${formatINR(Number(v.price))})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" />
-                  </div>
+              ) : (
+                <div
+                  className={
+                    visualStageMode === "3d"
+                      ? "mt-3 block"
+                      : "fixed -left-[9999px] top-0 pointer-events-none w-[640px] h-[640px] opacity-0"
+                  }
+                  aria-hidden={visualStageMode !== "3d"}
+                >
+                  <ViewportPreview
+                    ref={viewportRef}
+                    model={modelProfile}
+                    surface={surfaceProfile}
+                    layers={canvasLayers}
+                    finish={selectedFinish}
+                  />
                 </div>
               )}
 
-              {/* Customization Fields */}
-              <div className="space-y-4 border-t border-stone-100 pt-5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                  Customization Specifications
-                </h3>
-
-                {activeConfig.fields.map((field) => (
-                  <div key={field.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <label htmlFor={field.id} className="font-bold text-stone-800">
-                        {field.label}
-                        {field.required && <span className="text-red-600 ml-0.5">*</span>}
-                      </label>
-                      {field.max_length && (
-                        <span className="text-[10px] text-stone-400 font-mono">
-                          {String(customValues[field.id] || "").length}/{field.max_length}
-                        </span>
-                      )}
-                    </div>
-
-                    {field.help_text && (
-                      <p className="text-[11px] text-stone-500">{field.help_text}</p>
-                    )}
-
-                    {/* Swatch Type */}
-                    {field.type === "swatch" && (
-                      <div className="grid grid-cols-2 gap-2 pt-1">
-                        {field.options?.map((opt) => {
-                          const isSelected = customValues[field.id] === opt.value;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => handleFieldValueChange(field.id, opt.value)}
-                              className={`flex items-center gap-2 p-2 rounded-xl border text-left transition ${
-                                isSelected
-                                  ? "border-amber-600 bg-amber-50/50 shadow-xs"
-                                  : "border-stone-200 hover:border-stone-300 bg-white"
-                              }`}
-                            >
-                              <span
-                                className="h-5 w-5 rounded-md border border-stone-300 shrink-0"
-                                style={{ backgroundColor: opt.swatch_color || "#222" }}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <span className="block text-[11px] font-semibold text-stone-800 truncate">
-                                  {opt.label}
-                                </span>
-                                {opt.price_delta > 0 && (
-                                  <span className="block text-[10px] text-amber-700 font-mono">
-                                    +{formatINR(opt.price_delta)}
-                                  </span>
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })}
+              {/* Viewport: Machine Reference Photos */}
+              {visualStageMode === "photos" && (
+                <div className="mt-3 space-y-3">
+                  <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs text-stone-600 flex items-center gap-2">
+                    <Info size={14} className="text-amber-600 shrink-0" />
+                    <span className="font-medium">
+                      Studio Appliance Reference Photos
+                    </span>
+                  </div>
+                  <div className="relative flex min-h-[360px] items-center justify-center rounded-2xl bg-[#f8f5ef] p-6">
+                    {product.product_images.length > 0 ? (
+                      <Image
+                        src={storageImageUrl(product.product_images[selectedImage]?.storage_path)}
+                        alt={product.product_images[selectedImage]?.alt_text || product.name}
+                        width={560}
+                        height={560}
+                        priority
+                        className="max-h-[380px] w-auto object-contain transition-all duration-300"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-stone-400">
+                        <Package size={48} strokeWidth={1.5} />
+                        <span className="mt-2 text-xs">Machine reference photo</span>
                       </div>
                     )}
 
-                    {/* Select Type */}
-                    {field.type === "select" && (
+                    {product.product_images.length > 1 && (
+                      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 p-1.5 rounded-xl bg-white/80 backdrop-blur-xs border border-stone-200">
+                        {product.product_images.map((img, idx) => (
+                          <button
+                            key={img.id}
+                            type="button"
+                            onClick={() => setSelectedImage(idx)}
+                            className={`h-10 w-10 rounded-lg overflow-hidden border transition ${selectedImage === idx ? "border-amber-600 ring-2 ring-amber-500/20" : "border-stone-200 opacity-60"
+                              }`}
+                          >
+                            <Image
+                              src={storageImageUrl(img.storage_path)}
+                              alt=""
+                              width={40}
+                              height={40}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Live Inspection Badges (Rendered strictly from verified data) */}
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {selectedFinish && (
+                <div className="rounded-xl border border-stone-200/80 bg-white p-3 shadow-2xs flex-1 min-w-[130px]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Cabinet Finish</span>
+                  <span className="text-xs font-bold text-stone-800 capitalize mt-0.5 block truncate">
+                    {selectedFinish.replace("_", " ")}
+                  </span>
+                </div>
+              )}
+              {formattedDimensions && (
+                <div className="rounded-xl border border-stone-200/80 bg-white p-3 shadow-2xs flex-1 min-w-[140px]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Dimensions</span>
+                  <span className="text-xs font-mono font-bold text-stone-800 mt-0.5 block">
+                    {formattedDimensions}
+                  </span>
+                </div>
+              )}
+              {formattedWeight && (
+                <div className="rounded-xl border border-stone-200/80 bg-white p-3 shadow-2xs flex-1 min-w-[100px]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Weight</span>
+                  <span className="text-xs font-mono font-bold text-stone-800 mt-0.5 block">
+                    {formattedWeight}
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* ----------------------------------------------------------------------- */}
+          {/* RIGHT COLUMN: GUIDED STEP-BY-STEP CUSTOMIZATION CONTROLS                */}
+          {/* ----------------------------------------------------------------------- */}
+          <section className="lg:col-span-5 xl:col-span-5 space-y-6">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+              {/* Product Header & Live Price */}
+              <div className="border-b border-stone-100 pb-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
+                    <Wheat size={12} className="text-amber-600" />
+                    {product.categories?.name || "Domestic Aatamaker"}
+                  </span>
+                  <span className="text-[11px] font-mono text-stone-500">
+                    SKU: {selectedVariant?.sku || product.sku || "CALVIN-01"}
+                  </span>
+                </div>
+
+                <h1 className="mt-2 text-xl font-bold text-stone-900">
+                  {product.name}
+                </h1>
+
+                {/* Price Breakdown Summary */}
+                <div className="mt-3 flex items-baseline justify-between rounded-xl bg-stone-50 p-3 border border-stone-100">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Current Total</span>
+                    <span className="text-xl font-bold font-mono text-stone-900">{formatINR(finalUnitPrice)}</span>
+                  </div>
+                  {customizationPriceDelta > 0 && (
+                    <span className="text-xs font-mono font-semibold text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-200">
+                      +{formatINR(customizationPriceDelta)} upgrades
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* =================================================================== */}
+              {/* STEP 1: MODEL SPECIFICATIONS & FINISH CHOICES                       */}
+              {/* =================================================================== */}
+              {currentStep === "options" && (
+                <div className="space-y-5 animate-fade-in">
+                  <div>
+                    <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
+                      1. Select Cabinet Finish & Options
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Choose handcrafted architectural finishes and operational kits.
+                    </p>
+                  </div>
+
+                  {/* Variant Selector */}
+                  {product.product_variants.length > 0 && (
+                    <div>
+                      <label htmlFor="variant-select" className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-1.5">
+                        Motor & Power Rating
+                      </label>
                       <div className="relative">
                         <select
-                          id={field.id}
-                          value={String(customValues[field.id] || "")}
-                          onChange={(e) => handleFieldValueChange(field.id, e.target.value)}
-                          className="w-full appearance-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-medium text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
+                          id="variant-select"
+                          value={selectedVariantId}
+                          onChange={(e) => setSelectedVariantId(e.target.value)}
+                          className="w-full appearance-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
                         >
-                          <option value="">Select option…</option>
-                          {field.options?.map((opt) => (
-                            <option key={opt.id} value={opt.value}>
-                              {opt.label} {opt.price_delta > 0 ? `(+${formatINR(opt.price_delta)})` : ""}
+                          {product.product_variants.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.name} {v.price ? `(${formatINR(Number(v.price))})` : ""}
                             </option>
                           ))}
                         </select>
                         <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" />
                       </div>
-                    )}
+                    </div>
+                  )}
 
-                    {/* Text Type */}
-                    {field.type === "text" && (
-                      <input
-                        id={field.id}
-                        type="text"
-                        maxLength={field.max_length || 50}
-                        placeholder={field.help_text || "Enter custom inscription…"}
-                        value={String(customValues[field.id] || "")}
-                        onChange={(e) => handleFieldValueChange(field.id, e.target.value)}
-                        className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
-                      />
-                    )}
+                  {/* Customization Fields (Finish, Sieve, Engraving) */}
+                  {activeConfig.fields.map((field) => (
+                    <div key={field.id} className="space-y-1.5 pt-2 border-t border-stone-100">
+                      <div className="flex items-center justify-between text-xs">
+                        <label htmlFor={field.id} className="font-bold text-stone-800">
+                          {field.label}
+                          {field.required && <span className="text-red-600 ml-0.5">*</span>}
+                        </label>
+                        {field.max_length && (
+                          <span className="text-[10px] text-stone-400 font-mono">
+                            {String(customValues[field.id] || "").length}/{field.max_length}
+                          </span>
+                        )}
+                      </div>
+
+                      {field.help_text && (
+                        <p className="text-[11px] text-stone-500">{field.help_text}</p>
+                      )}
+
+                      {/* Swatch Options (Door Finish) */}
+                      {field.type === "swatch" && (
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          {field.options?.map((opt) => {
+                            const isSelected = customValues[field.id] === opt.value;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => handleFieldValueChange(field.id, opt.value)}
+                                className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition ${isSelected
+                                  ? "border-amber-600 bg-amber-50/60 ring-1 ring-amber-500/30 shadow-xs"
+                                  : "border-stone-200 hover:border-stone-300 bg-white"
+                                  }`}
+                              >
+                                <span
+                                  className="h-6 w-6 rounded-lg border border-stone-300 shrink-0 shadow-2xs"
+                                  style={{ backgroundColor: opt.swatch_color || "#222" }}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <span className="block text-[11px] font-bold text-stone-800 truncate">
+                                    {opt.label}
+                                  </span>
+                                  <span className="block text-[10px] text-stone-500 font-mono">
+                                    {opt.price_delta > 0 ? `+${formatINR(opt.price_delta)}` : "Standard Finish"}
+                                  </span>
+                                </div>
+                                {isSelected && <Check size={14} className="text-amber-600 shrink-0 ml-auto" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Select Options (Sieve kit) */}
+                      {field.type === "select" && (
+                        <div className="relative">
+                          <select
+                            id={field.id}
+                            value={String(customValues[field.id] || "")}
+                            onChange={(e) => handleFieldValueChange(field.id, e.target.value)}
+                            className="w-full appearance-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
+                          >
+                            <option value="">Select option…</option>
+                            {field.options?.map((opt) => (
+                              <option key={opt.id} value={opt.value}>
+                                {opt.label} {opt.price_delta > 0 ? `(+${formatINR(opt.price_delta)})` : ""}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                        </div>
+                      )}
+
+                      {/* Text Input (Door Inscription) */}
+                      {field.type === "text" && (
+                        <input
+                          id={field.id}
+                          type="text"
+                          maxLength={field.max_length || 50}
+                          placeholder={field.help_text || "e.g. Shree Ganesh Kripa, The Sharma Family"}
+                          value={String(customValues[field.id] || "")}
+                          onChange={(e) => handleFieldValueChange(field.id, e.target.value)}
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-50"
+                        />
+                      )}
+                    </div>
+                  ))}
+
+                  {/* Step Navigation Actions */}
+                  <div className="pt-4 border-t border-stone-100 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep("personalise");
+                        setVisualStageMode("2d");
+                      }}
+                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 py-3 px-4 text-xs font-bold text-white shadow-xs transition"
+                    >
+                      <span>Continue to Door Artwork</span>
+                      <ArrowRight size={14} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep("preview");
+                        setVisualStageMode("3d");
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 py-2.5 px-4 text-xs font-semibold text-stone-600 transition"
+                    >
+                      <span>Skip Artwork & View 3D Model</span>
+                    </button>
                   </div>
-                ))}
-              </div>
-
-              {/* Quantity Picker */}
-              <div className="flex items-center justify-between border-t border-stone-100 pt-4">
-                <span className="text-xs font-bold text-stone-800 uppercase tracking-wider">Quantity</span>
-                <div className="flex items-center border border-stone-300 rounded-xl bg-white overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    disabled={quantity <= 1}
-                    className="px-3 py-1.5 text-stone-600 hover:bg-stone-100 disabled:opacity-40 text-sm font-bold"
-                  >
-                    -
-                  </button>
-                  <span className="px-3 py-1.5 text-xs font-bold font-mono min-w-8 text-center">{quantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.min(currentStock, q + 1))}
-                    disabled={quantity >= currentStock}
-                    className="px-3 py-1.5 text-stone-600 hover:bg-stone-100 disabled:opacity-40 text-sm font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {/* Validation Feedback */}
-              {validationError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800 flex items-center gap-2">
-                  <Info size={15} className="shrink-0" />
-                  <span>{validationError}</span>
                 </div>
               )}
 
-              {/* Action Buttons: Add to Cart & Buy Now */}
-              <div className="space-y-2.5 pt-2 border-t border-stone-100">
-                <button
-                  type="button"
-                  disabled={!isAvailable || addingToCart || buyingNow}
-                  onClick={() => executeAddToCartOrBuyNow(false)}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-700 py-3.5 px-6 text-sm font-bold text-white shadow-sm hover:bg-red-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {addingToCart ? (
-                    <>
-                      <LoaderCircle size={17} className="animate-spin" />
-                      <span>Saving Customized Cart Item…</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag size={17} />
-                      <span>Add Customized Product to Cart · {formatINR(finalUnitPrice * quantity)}</span>
-                    </>
-                  )}
-                </button>
+              {/* =================================================================== */}
+              {/* STEP 2: PERSONALISE DOOR ARTWORK                                    */}
+              {/* =================================================================== */}
+              {currentStep === "personalise" && (
+                <div className="space-y-5 animate-fade-in">
+                  <div>
+                    <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
+                      2. Personalise Front Door
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Add your family crest, kitchen blessing, or custom photography.
+                    </p>
+                  </div>
 
-                <button
-                  type="button"
-                  disabled={!isAvailable || addingToCart || buyingNow}
-                  onClick={() => executeAddToCartOrBuyNow(true)}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-stone-900 bg-white py-3 px-6 text-sm font-bold text-stone-900 shadow-sm hover:bg-stone-900 hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {buyingNow ? (
-                    <>
-                      <LoaderCircle size={17} className="animate-spin" />
-                      <span>Proceeding to Checkout…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap size={17} />
-                      <span>Buy Customized Product Now</span>
-                    </>
-                  )}
-                </button>
+                  <div className="rounded-xl bg-stone-50 border border-stone-200/80 p-3.5 space-y-2">
+                    <div className="flex items-center gap-2 text-stone-800 text-xs font-bold">
+                      <Sparkles size={14} className="text-amber-600" />
+                      <span>Food-Grade UV Surface Printing</span>
+                    </div>
+                    <p className="text-[11px] text-stone-600 leading-relaxed">
+                      Custom inscriptions and family photos are precision UV-printed onto the front panel with scratch-resistant, heat-stable clear sealing.
+                    </p>
+                  </div>
 
-                <p className="text-center text-[11px] text-stone-400">
-                  Each personalized unit is individually built and bench-calibrated before delivery.
-                </p>
-              </div>
+                  {/* Artwork Layer Summary */}
+                  <div className="rounded-xl border border-stone-200 p-3.5 bg-white space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-stone-800">Current Artwork Layers</span>
+                      <span className="font-mono text-stone-500 text-[11px]">
+                        {canvasLayers.filter((l) => l.visible).length} active
+                      </span>
+                    </div>
+
+                    {canvasLayers.filter((l) => l.visible).length === 0 ? (
+                      <p className="text-[11px] text-stone-400 italic">
+                        No custom layers added yet. Use the 2D surface editor on the left to add text or photo elements.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5 pt-1">
+                        {canvasLayers
+                          .filter((l) => l.visible)
+                          .map((layer) => (
+                            <li
+                              key={layer.id}
+                              className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-stone-50 border border-stone-100"
+                            >
+                              <span className="flex items-center gap-1.5 text-stone-700 truncate">
+                                {layer.type === "photo" ? <Camera size={12} className="text-amber-600" /> : <Type size={12} className="text-amber-600" />}
+                                {layer.name || (layer.type === "text" ? "Custom Inscription" : "Photo Layer")}
+                              </span>
+                              <span className="text-[10px] text-stone-400 uppercase font-mono">
+                                {layer.type}
+                              </span>
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Step Navigation Actions */}
+                  <div className="pt-4 border-t border-stone-100 flex items-center gap-2">
+                    {hasOptionsStep ? (
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep("options")}
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 py-2.5 px-3 text-xs font-semibold text-stone-700 transition"
+                      >
+                        <ArrowLeft size={14} />
+                        <span>Back to Options</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/products/${product.slug}`}
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 py-2.5 px-3 text-xs font-semibold text-stone-700 transition"
+                      >
+                        <ArrowLeft size={14} />
+                        <span>Product Overview</span>
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep("preview");
+                        setVisualStageMode("3d");
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 py-2.5 px-3 text-xs font-bold text-white shadow-xs transition"
+                    >
+                      <span>Inspect in 3D</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* =================================================================== */}
+              {/* STEP 3: 3D MODEL INSPECTION                                         */}
+              {/* =================================================================== */}
+              {currentStep === "preview" && (
+                <div className="space-y-5 animate-fade-in">
+                  <div>
+                    <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
+                      3. Inspect in 360° 3D
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Orbit, zoom, and verify your customized appliance before ordering.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 p-3.5 space-y-2 text-xs text-amber-950">
+                    <div className="flex items-center gap-2 font-bold text-amber-900">
+                      <ShieldCheck size={15} className="text-amber-700 shrink-0" />
+                      <span>Real CAD Prototype Inspection</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-amber-900/90">
+                      Drag anywhere on the 3D machine to rotate. Use the camera presets above to inspect the front panel, side ventilation, and hopper lid.
+                    </p>
+                  </div>
+
+                  {/* Summary of what is shown */}
+                  <div className="rounded-xl border border-stone-200 p-3.5 space-y-2 text-xs">
+                    <span className="font-bold text-stone-800 block">Applied Customization</span>
+                    <div className="space-y-1 text-stone-600 text-[11px]">
+                      {selectedFinish && (
+                        <div className="flex justify-between">
+                          <span>Cabinet Finish:</span>
+                          <span className="font-semibold text-stone-900 capitalize">{selectedFinish.replace("_", " ")}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span>Artwork Projection:</span>
+                        <span className="font-semibold text-stone-900">
+                          {canvasLayers.filter((l) => l.visible).length > 0
+                            ? `${canvasLayers.filter((l) => l.visible).length} Layer(s) Applied`
+                            : "Standard Factory Front"}
+                        </span>
+                      </div>
+                      {customValues.family_name_engraving && (
+                        <div className="flex justify-between">
+                          <span>Brass Inscription:</span>
+                          <span className="font-semibold text-stone-900 italic">
+                            &quot;{String(customValues.family_name_engraving)}&quot;
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Step Navigation Actions */}
+                  <div className="pt-4 border-t border-stone-100 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep("personalise");
+                        setVisualStageMode("2d");
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 py-2.5 px-3 text-xs font-semibold text-stone-700 transition"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Edit Artwork</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCurrentStep("review")}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 py-2.5 px-3 text-xs font-bold text-white shadow-xs transition"
+                    >
+                      <span>Final Order Review</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* =================================================================== */}
+              {/* STEP 4: FINAL ORDER REVIEW & ADD TO CART                            */}
+              {/* =================================================================== */}
+              {currentStep === "review" && (
+                <div className="space-y-5 animate-fade-in">
+                  <div>
+                    <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
+                      4. Order Review & Confirmation
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Verify your bespoke machine specifications before adding to cart.
+                    </p>
+                  </div>
+
+                  {/* Specification Breakdown Card */}
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4 space-y-3">
+                    <div className="flex items-center justify-between pb-2 border-b border-stone-200/80">
+                      <span className="text-xs font-bold text-stone-900">{product.name}</span>
+                      <span className="text-xs font-mono font-bold text-stone-800">{formatINR(basePrice)}</span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-stone-600">
+                      {selectedVariant && (
+                        <div className="flex justify-between">
+                          <span>Motor Variant:</span>
+                          <span className="font-semibold text-stone-800">{selectedVariant.name}</span>
+                        </div>
+                      )}
+                      {selectedFinish && (
+                        <div className="flex justify-between">
+                          <span>Cabinet Door Finish:</span>
+                          <span className="font-semibold text-stone-800 capitalize">{selectedFinish.replace("_", " ")}</span>
+                        </div>
+                      )}
+                      {customValues.sieve_mesh_grade && (
+                        <div className="flex justify-between">
+                          <span>Specialized Sieve Kit:</span>
+                          <span className="font-semibold text-stone-800 truncate max-w-[200px]">
+                            {String(customValues.sieve_mesh_grade).replace("_", " ")}
+                          </span>
+                        </div>
+                      )}
+                      {customValues.family_name_engraving && (
+                        <div className="flex justify-between">
+                          <span>Door Inscription:</span>
+                          <span className="font-semibold text-stone-800 italic">
+                            &quot;{String(customValues.family_name_engraving)}&quot;
+                          </span>
+                        </div>
+                      )}
+                      {/* Render any additional dynamically configured fields */}
+                      {activeConfig.fields
+                        .filter((f) => !["front_panel_finish", "sieve_mesh_grade", "family_name_engraving"].includes(f.id) && customValues[f.id])
+                        .map((f) => (
+                          <div key={f.id} className="flex justify-between">
+                            <span>{f.label}:</span>
+                            <span className="font-semibold text-stone-800">{String(customValues[f.id])}</span>
+                          </div>
+                        ))}
+                      <div className="flex justify-between">
+                        <span>Personalised Artwork:</span>
+                        <span className="font-semibold text-stone-800">
+                          {canvasLayers.filter((l) => l.visible).length} custom layer(s)
+                        </span>
+                      </div>
+                    </div>
+
+                    {customizationPriceDelta > 0 && (
+                      <div className="flex justify-between pt-2 border-t border-stone-200 text-xs text-amber-800">
+                        <span>Total Customization Upgrades:</span>
+                        <span className="font-mono font-semibold">+{formatINR(customizationPriceDelta)}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quantity Selector */}
+                  <div className="flex items-center justify-between border-t border-stone-100 pt-4">
+                    <span className="text-xs font-bold text-stone-800 uppercase tracking-wider">Quantity</span>
+                    <div className="flex items-center border border-stone-300 rounded-xl bg-white overflow-hidden shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        disabled={quantity <= 1}
+                        className="px-3 py-1.5 text-stone-600 hover:bg-stone-100 disabled:opacity-40 text-sm font-bold"
+                      >
+                        -
+                      </button>
+                      <span className="px-3 py-1.5 text-xs font-bold font-mono min-w-8 text-center">{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.min(currentStock, q + 1))}
+                        disabled={quantity >= currentStock}
+                        className="px-3 py-1.5 text-stone-600 hover:bg-stone-100 disabled:opacity-40 text-sm font-bold"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Final Price Line */}
+                  <div className="rounded-xl bg-stone-900 text-white p-4 space-y-1">
+                    <div className="flex justify-between text-xs text-stone-400">
+                      <span>Unit Price</span>
+                      <span className="font-mono">{formatINR(finalUnitPrice)}</span>
+                    </div>
+                    <div className="flex justify-between text-base font-bold pt-1 border-t border-stone-800">
+                      <span>Total Order Amount</span>
+                      <span className="font-mono text-amber-400">{formatINR(finalUnitPrice * quantity)}</span>
+                    </div>
+                  </div>
+
+                  {/* Validation Feedback */}
+                  {validationError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800 flex items-center gap-2">
+                      <Info size={15} className="shrink-0" />
+                      <span>{validationError}</span>
+                    </div>
+                  )}
+
+                  {/* Primary Cart Actions */}
+                  <div className="space-y-2.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={!isAvailable || addingToCart || buyingNow}
+                      onClick={() => executeAddToCartOrBuyNow(false)}
+                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-700 py-3.5 px-6 text-sm font-bold text-white shadow-sm hover:bg-red-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {addingToCart ? (
+                        <>
+                          <LoaderCircle size={17} className="animate-spin" />
+                          <span>Saving Custom Order Snapshot…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingBag size={17} />
+                          <span>Add to Cart · {formatINR(finalUnitPrice * quantity)}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!isAvailable || addingToCart || buyingNow}
+                      onClick={() => executeAddToCartOrBuyNow(true)}
+                      className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-stone-900 bg-white py-3 px-6 text-sm font-bold text-stone-900 shadow-sm hover:bg-stone-900 hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {buyingNow ? (
+                        <>
+                          <LoaderCircle size={17} className="animate-spin" />
+                          <span>Proceeding to Checkout…</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap size={17} />
+                          <span>Buy Now (Instant Checkout)</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center justify-between pt-2 text-[11px] text-stone-500">
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep("preview")}
+                        className="inline-flex items-center gap-1 hover:text-stone-900 transition font-medium"
+                      >
+                        <ArrowLeft size={12} /> Back to 3D Inspection
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveDesign}
+                        disabled={savingDesign}
+                        className="hover:text-amber-800 transition font-medium"
+                      >
+                        Save as Draft
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         </div>
       </main>
+
+      {/* ========================================================================= */}
+      {/* MOBILE STICKY BOTTOM ACTION BAR (TOUCH-FRIENDLY QUICK ADVANCE)             */}
+      {/* ========================================================================= */}
+      <aside aria-label="Quick Actions" className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-4 py-3 lg:hidden shadow-xl flex items-center justify-between gap-3">
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Total</span>
+          <span className="text-base font-bold font-mono text-stone-900">{formatINR(finalUnitPrice * quantity)}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {currentStep === "options" && (
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentStep("personalise");
+                setVisualStageMode("2d");
+              }}
+              className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-xs hover:bg-amber-700 transition flex items-center gap-1.5"
+            >
+              <span>Personalise</span>
+              <ArrowRight size={13} />
+            </button>
+          )}
+
+          {currentStep === "personalise" && (
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentStep("preview");
+                setVisualStageMode("3d");
+              }}
+              className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-xs hover:bg-amber-700 transition flex items-center gap-1.5"
+            >
+              <span>Inspect 3D</span>
+              <ArrowRight size={13} />
+            </button>
+          )}
+
+          {currentStep === "preview" && (
+            <button
+              type="button"
+              onClick={() => setCurrentStep("review")}
+              className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-xs hover:bg-amber-700 transition flex items-center gap-1.5"
+            >
+              <span>Review</span>
+              <ArrowRight size={13} />
+            </button>
+          )}
+
+          {currentStep === "review" && (
+            <button
+              type="button"
+              disabled={!isAvailable || addingToCart || buyingNow}
+              onClick={() => executeAddToCartOrBuyNow(false)}
+              className="px-5 py-2.5 rounded-xl bg-red-700 text-white text-xs font-bold shadow-xs hover:bg-red-800 transition flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {addingToCart ? <LoaderCircle size={14} className="animate-spin" /> : <ShoppingBag size={14} />}
+              <span>Add to Cart</span>
+            </button>
+          )}
+        </div>
+      </aside>
 
       <StorefrontFooter />
     </div>
@@ -1875,7 +2369,7 @@ export default function PersonalizationStudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[var(--paper)] flex flex-col justify-between">
+        <div className="min-h-screen bg-[#FDFBF7] flex flex-col justify-between">
           <StorefrontHeader />
           <div className="flex flex-1 items-center justify-center py-24 text-stone-500">
             <LoaderCircle size={28} className="animate-spin text-[#b91f32] mr-3" />
