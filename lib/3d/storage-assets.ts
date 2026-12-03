@@ -119,8 +119,7 @@ export function extractStoragePath(input?: string | null): string | null {
  * - Preserves inline data URIs and active blob URIs for immediate local render.
  */
 export function resolveCustomizationAssetUrl(
-  pathOrUrl?: string | null,
-  guestToken?: string | null
+  pathOrUrl?: string | null
 ): string {
   if (!pathOrUrl || typeof pathOrUrl !== "string") {
     return "";
@@ -132,25 +131,9 @@ export function resolveCustomizationAssetUrl(
   // 1. Extract permanent Storage path if present in URL or raw path
   const extractedPath = extractStoragePath(trimmed);
   if (extractedPath) {
-    // Determine effective guest token:
-    // a. Explicitly passed parameter
-    // b. Extracted from path if guests/<token>/...
-    // c. Browser session token from localStorage
-    let effectiveGuestToken = guestToken || "";
-    if (!effectiveGuestToken && extractedPath.startsWith("guests/")) {
-      const parts = extractedPath.split("/");
-      if (parts[1]) {
-        effectiveGuestToken = parts[1];
-      }
-    }
-    if (!effectiveGuestToken && typeof window !== "undefined") {
-      effectiveGuestToken = getOrCreateGuestToken();
-    }
-
+    // With HTTP-only cookies, authentication is handled transparently by browser cookies.
+    // Clean query containing ONLY the object path parameter. No tokens in query strings.
     const query = new URLSearchParams({ path: extractedPath });
-    if (effectiveGuestToken) {
-      query.set("guestToken", effectiveGuestToken);
-    }
     return `/api/customizations/upload?${query.toString()}`;
   }
 
@@ -159,11 +142,16 @@ export function resolveCustomizationAssetUrl(
     return trimmed;
   }
 
-  // 3. Preserve already-formed upload API routes
+  // 3. Preserve already-formed upload API routes (stripping any accidental query tokens)
   if (trimmed.startsWith("/api/customizations/upload")) {
-    if (guestToken && !trimmed.includes("guestToken=")) {
-      const sep = trimmed.includes("?") ? "&" : "?";
-      return `${trimmed}${sep}guestToken=${encodeURIComponent(guestToken)}`;
+    try {
+      const parsedUrl = new URL(trimmed, "http://localhost");
+      const pathParam = parsedUrl.searchParams.get("path");
+      if (pathParam) {
+        return `/api/customizations/upload?path=${encodeURIComponent(pathParam)}`;
+      }
+    } catch {
+      // Return as is
     }
     return trimmed;
   }
@@ -175,9 +163,29 @@ export function resolveCustomizationAssetUrl(
 
   // 5. Default fallback to upload endpoint query
   const query = new URLSearchParams({ path: trimmed });
-  const effectiveToken = guestToken || (typeof window !== "undefined" ? getOrCreateGuestToken() : "");
-  if (effectiveToken) {
-    query.set("guestToken", effectiveToken);
-  }
   return `/api/customizations/upload?${query.toString()}`;
 }
+
+/**
+ * Resolves a 3D GLB model storage path or URL to an absolute public asset URL.
+ * Automatically resolves paths within the public 'product-3d-models' bucket.
+ */
+export function resolve3DModelGlbUrl(storagePathOrUrl?: string | null): string {
+  if (!storagePathOrUrl || typeof storagePathOrUrl !== "string") {
+    return "/models/calvin-compact-01-prototype.glb";
+  }
+  const trimmed = storagePathOrUrl.trim();
+  if (!trimmed) {
+    return "/models/calvin-compact-01-prototype.glb";
+  }
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  const clean = trimmed
+    .replace(/^\/+/, "")
+    .replace(/^storage\/v1\/object\/public\/product-3d-models\//, "")
+    .replace(/^product-3d-models\//, "");
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://jxveftfkpmzevjimxzce.supabase.co";
+  return `${base}/storage/v1/object/public/product-3d-models/${clean}`;
+}
+

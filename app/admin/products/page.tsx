@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { ProductPageStudioDialog } from "@/components/admin/product-page-studio-dialog";
+import { ProductCustomizationStudioDialog } from "@/components/admin/product-customization-studio-dialog";
 
 type Category = {
   id: string;
@@ -52,7 +53,7 @@ type Category = {
 type Admin3DModel = {
   id: string;
   model_code: string;
-  model_name: string;
+  name: string;
   status: string;
   version: number;
 };
@@ -247,6 +248,7 @@ export default function ProductsAdminPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [studioProduct, setStudioProduct] = useState<Product | null>(null);
+  const [customizationStudioProduct, setCustomizationStudioProduct] = useState<Product | null>(null);
   const [variantForm, setVariantForm] = useState({
     name: "",
     sku: "",
@@ -279,7 +281,7 @@ export default function ProductsAdminPage() {
         .order("created_at", { ascending: false }),
       supabase
         .from("product_3d_models")
-        .select("id, model_code, model_name, status, version")
+        .select("id, model_code, name, status, version")
         .order("created_at", { ascending: false }),
       supabase
         .from("product_printable_surfaces")
@@ -1689,7 +1691,7 @@ export default function ProductsAdminPage() {
                           <option value="">None / Generic Configurator</option>
                           {availableModels.map((m) => (
                             <option key={m.id} value={m.id}>
-                              {m.model_code} — {m.model_name} (v{m.version})
+                              {m.model_code} — {m.name} (v{m.version})
                             </option>
                           ))}
                         </select>
@@ -2452,6 +2454,13 @@ export default function ProductsAdminPage() {
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-2">
                             <button
+                              onClick={() => setCustomizationStudioProduct(product)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-300 bg-purple-50/90 px-3 py-2 text-xs font-semibold text-purple-900 hover:bg-purple-100 transition shadow-2xs"
+                              title="Manage 3D model, printable surface, finishes, sieves, options & prices"
+                            >
+                              <Sparkles size={13} className="text-purple-700" /> Customization Studio
+                            </button>
+                            <button
                               onClick={() => setStudioProduct(product)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition shadow-2xs"
                               title="Customize storefront sections, engineering highlights, accessories, and specs"
@@ -2680,6 +2689,15 @@ export default function ProductsAdminPage() {
         isOpen={Boolean(studioProduct)}
         onClose={() => setStudioProduct(null)}
         product={studioProduct}
+        onSaved={() => {
+          void loadData();
+        }}
+      />
+
+      <ProductCustomizationStudioDialog
+        isOpen={Boolean(customizationStudioProduct)}
+        onClose={() => setCustomizationStudioProduct(null)}
+        product={customizationStudioProduct}
         onSaved={() => {
           void loadData();
         }}

@@ -546,7 +546,15 @@ export default function CheckoutPage() {
               <AlertCircle size={20} className="mt-0.5 shrink-0" />
 
               <p>
-                <strong>Development checkout environment:</strong> Live payment collection is paused. Orders placed will be recorded as pending payment without real credit/debit card charges.
+                {process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === "true" ? (
+                  <>
+                    <strong>Secure checkout:</strong> Your order will be processed with online payment verification.
+                  </>
+                ) : (
+                  <>
+                    <strong>Online checkout &amp; payment not yet available:</strong> Payment gateway integration is currently paused. You can continue browsing products and using the Personalisation Studio, but order submission is temporarily disabled.
+                  </>
+                )}
               </p>
             </div>
 
@@ -562,7 +570,7 @@ export default function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || process.env.NEXT_PUBLIC_PAYMENTS_ENABLED !== "true"}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 py-4 text-sm font-bold text-white hover:bg-red-800 transition disabled:cursor-not-allowed disabled:bg-stone-400"
             >
               {submitting ? (
@@ -571,7 +579,11 @@ export default function CheckoutPage() {
                 <ShieldCheck size={18} />
               )}
 
-              {submitting ? "Confirming order…" : "Place Order"}
+              {process.env.NEXT_PUBLIC_PAYMENTS_ENABLED !== "true"
+                ? "Online Checkout Temporarily Unavailable"
+                : submitting
+                ? "Confirming order…"
+                : "Place Order"}
             </button>
           </form>
 

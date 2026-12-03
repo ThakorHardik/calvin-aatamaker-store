@@ -6,6 +6,13 @@ import {
   MAX_PREVIEW_BYTES,
   validateImageBuffer,
 } from "@/lib/3d/image-validation";
+import {
+  generateSecureGuestToken,
+  isValidGuestToken,
+  parseGuestTokenFromCookie,
+  buildGuestTokenSetCookie,
+} from "@/lib/3d/guest-session";
+import { isTestMode, writeTestStorageFile, readTestStorageFile } from "@/lib/test-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +40,43 @@ export async function OPTIONS() {
   });
 }
 
+function validateCsrfOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (!origin || !host) {
+    // If no origin is provided (e.g., standard server-to-server or same-origin direct tool), allow if fetch-site is same-origin or none
+    const secFetchSite = request.headers.get("sec-fetch-site");
+    if (secFetchSite && !["same-origin", "none", "same-site"].includes(secFetchSite)) {
+      return false;
+    }
+    return true;
+  }
+  try {
+    const originUrl = new URL(origin);
+    return originUrl.host === host;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
   try {
+    // 0. CSRF & Origin Validation for state-changing POST requests
+    if (!validateCsrfOrigin(request)) {
+      return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 });
+    }
+
+    // Pre-check Content-Length to reject oversized payloads before Next.js body truncation
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > MAX_PHOTO_BYTES + 1024 * 64) {
+      return NextResponse.json(
+        {
+          error: `File size exceeds limit (${(MAX_PHOTO_BYTES / (1024 * 1024)).toFixed(0)} MB max).`,
+        },
+        { status: 413 }
+      );
+    }
+
     // 1. Session identification for folder ownership
     let customerId: string | null = null;
     try {
@@ -47,13 +89,18 @@ export async function POST(request: Request) {
       console.warn("Session check in customization upload skipped:", e);
     }
 
+    // Determine or issue secure guest token from HTTP-only cookie, header, or body migration
+    const cookieHeader = request.headers.get("cookie");
+    const cookieGuestToken = parseGuestTokenFromCookie(cookieHeader);
+    let shouldSetCookie = false;
+
     // 2. Parse payload (supports multipart/form-data and application/json)
     const contentTypeHeader = request.headers.get("content-type") || "";
     let fileBuffer: Buffer | null = null;
     let declaredMimeType = "image/png";
     let uploadType: "photo" | "preview" | "artwork" = "photo";
     let designId = "";
-    let guestToken = "";
+    let submittedGuestToken = "";
     let originalFilename = "";
 
     if (contentTypeHeader.includes("multipart/form-data")) {
@@ -61,7 +108,7 @@ export async function POST(request: Request) {
       const file = formData.get("file") as File | null;
       uploadType = (formData.get("type") as "photo" | "preview" | "artwork") || "photo";
       designId = sanitizeSegment(formData.get("designId"));
-      guestToken = sanitizeSegment(formData.get("guestToken") || request.headers.get("x-guest-token"));
+      submittedGuestToken = sanitizeSegment(formData.get("guestToken") || request.headers.get("x-guest-token"));
       if (file) {
         originalFilename = file.name;
       }
@@ -77,7 +124,7 @@ export async function POST(request: Request) {
       const body = (await request.json()) as Record<string, unknown>;
       uploadType = (body.type as "photo" | "preview" | "artwork") || "preview";
       designId = sanitizeSegment(body.designId);
-      guestToken = sanitizeSegment(body.guestToken || request.headers.get("x-guest-token"));
+      submittedGuestToken = sanitizeSegment(body.guestToken || request.headers.get("x-guest-token"));
       originalFilename = typeof body.filename === "string" ? body.filename : "";
 
       const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl : "";
@@ -96,6 +143,19 @@ export async function POST(request: Request) {
         { error: "Unsupported content type. Submit multipart/form-data or application/json." },
         { status: 415 }
       );
+    }
+
+    // Effective guest token resolution & transparent migration
+    let effectiveGuestToken = cookieGuestToken;
+    if (!effectiveGuestToken && isValidGuestToken(submittedGuestToken)) {
+      // Migrate legacy localStorage/header token to secure cookie
+      effectiveGuestToken = submittedGuestToken;
+      shouldSetCookie = true;
+    }
+    if (!effectiveGuestToken) {
+      // Generate new CSPRNG 256-bit token
+      effectiveGuestToken = generateSecureGuestToken();
+      shouldSetCookie = true;
     }
 
     // 3. MIME type header validation
@@ -135,9 +195,7 @@ export async function POST(request: Request) {
     if (customerId) {
       folderOwner = customerId;
     } else {
-      const validGuestToken =
-        guestToken && guestToken.length >= 16 ? guestToken : generateId();
-      folderOwner = `guests/${validGuestToken}`;
+      folderOwner = `guests/${effectiveGuestToken}`;
     }
 
     const extension =
@@ -156,7 +214,29 @@ export async function POST(request: Request) {
         : "photos";
     const storagePath = `${folderOwner}/${subfolder}/${filename}`;
 
-    // 7. Store in Supabase Storage customer-customizations bucket
+    // 7. Test Mode Guard: In isolated test runs, store into isolated local test fixture storage
+    if (isTestMode(request)) {
+      writeTestStorageFile(storagePath, fileBuffer);
+      const res = NextResponse.json(
+        {
+          success: true,
+          storagePath,
+          url: `/api/customizations/upload?path=${encodeURIComponent(storagePath)}`,
+          contentType: verifiedMime,
+          sizeBytes: fileBuffer.length,
+          originalFilename: originalFilename || undefined,
+          guestToken: effectiveGuestToken,
+          isTestFixture: true,
+        },
+        { status: 201 }
+      );
+      if (shouldSetCookie && effectiveGuestToken) {
+        res.headers.set("Set-Cookie", buildGuestTokenSetCookie(effectiveGuestToken));
+      }
+      return res;
+    }
+
+    // Store in Supabase Storage customer-customizations bucket (Production / Standard Mode)
     const admin = createAdminClient();
     const { error: uploadError } = await admin.storage
       .from("customer-customizations")
@@ -186,7 +266,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         success: true,
         storagePath,
@@ -194,9 +274,16 @@ export async function POST(request: Request) {
         contentType: verifiedMime,
         sizeBytes: fileBuffer.length,
         originalFilename: originalFilename || undefined,
+        guestToken: effectiveGuestToken,
       },
       { status: 201 }
     );
+
+    if (shouldSetCookie && effectiveGuestToken) {
+      res.headers.set("Set-Cookie", buildGuestTokenSetCookie(effectiveGuestToken));
+    }
+
+    return res;
   } catch (err) {
     console.error("Unhandled error in /api/customizations/upload POST:", err);
     return NextResponse.json(
@@ -209,16 +296,21 @@ export async function POST(request: Request) {
 /**
  * GET: Resolves a permanent storage path to a fresh signed URL with ownership authorization.
  * Usage:
- *   /api/customizations/upload?path=<storagePath>&guestToken=<token>
+ *   /api/customizations/upload?path=<storagePath>
+ *
+ * Security:
+ * - Authorization is verified via secure HTTP-only cookie (calvin_guest_token) or Supabase user session.
+ * - Guest tokens in URL query parameters are STRICTLY REJECTED to prevent bearer token leakage in URLs.
+ * - Migration from existing localStorage sessions is permitted ONLY via 'x-guest-token' request header.
  */
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const storagePath = searchParams.get("path") || "";
-    const guestTokenParam = sanitizeSegment(
-      searchParams.get("guestToken") || request.headers.get("x-guest-token")
-    );
     const format = searchParams.get("format");
+
+    // Migration header (request header ONLY; NEVER query parameters)
+    const migrationHeaderToken = sanitizeSegment(request.headers.get("x-guest-token"));
 
     if (!storagePath) {
       return NextResponse.json({ error: "Storage path parameter is required." }, { status: 400 });
@@ -255,6 +347,11 @@ export async function GET(request: Request) {
     // Authorization verification
     let isAuthorized = false;
     let isAdmin = false;
+    let shouldSetCookie = false;
+    let tokenToSet: string | null = null;
+
+    // Check secure HTTP-only cookie first
+    const cookieGuestToken = parseGuestTokenFromCookie(request.headers.get("cookie"));
 
     try {
       const supabase = await createClient();
@@ -282,9 +379,16 @@ export async function GET(request: Request) {
       // Session lookup failed
     }
 
-    if (!isAuthorized) {
-      if (isGuest && guestTokenParam && guestTokenParam === ownerId) {
+    if (!isAuthorized && isGuest) {
+      // Priority 1: Secure HTTP-only cookie matches owner
+      if (cookieGuestToken && cookieGuestToken === ownerId) {
         isAuthorized = true;
+      }
+      // Priority 2: Transparent migration via request header ONLY ('x-guest-token'), promoting to HTTP-only cookie
+      else if (migrationHeaderToken && migrationHeaderToken === ownerId && isValidGuestToken(migrationHeaderToken)) {
+        isAuthorized = true;
+        shouldSetCookie = true;
+        tokenToSet = migrationHeaderToken;
       }
     }
 
@@ -293,6 +397,35 @@ export async function GET(request: Request) {
         { error: "Access denied. You do not have permission to view this customization asset." },
         { status: 403 }
       );
+    }
+
+    // In isolated test mode, serve directly from the isolated test storage directory if available
+    if (isTestMode(request)) {
+      const testBuffer = readTestStorageFile(normalizedPath);
+      if (testBuffer) {
+        if (format === "json") {
+          return NextResponse.json({
+            success: true,
+            storagePath: normalizedPath,
+            url: `/api/customizations/upload?path=${encodeURIComponent(normalizedPath)}`,
+            isTestFixture: true,
+          });
+        }
+        const ext = normalizedPath.split(".").pop()?.toLowerCase();
+        const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : "image/png";
+        const response = new NextResponse(new Uint8Array(testBuffer), {
+          status: 200,
+          headers: {
+            "Content-Type": mime,
+            "Cache-Control": "public, max-age=3600",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+        if (shouldSetCookie && tokenToSet) {
+          response.headers.set("Set-Cookie", buildGuestTokenSetCookie(tokenToSet));
+        }
+        return response;
+      }
     }
 
     // Generate fresh signed URL (1 hour expiry)
@@ -342,8 +475,9 @@ export async function GET(request: Request) {
 
     // Return JSON or 307 Temporary Redirect for direct image tags
     const acceptHeader = request.headers.get("accept") || "";
+    let finalResponse: NextResponse;
     if (format === "json" || acceptHeader.includes("application/json")) {
-      return NextResponse.json(
+      finalResponse = NextResponse.json(
         {
           success: true,
           storagePath: normalizedPath,
@@ -351,13 +485,18 @@ export async function GET(request: Request) {
         },
         { status: 200 }
       );
+    } else {
+      finalResponse = NextResponse.redirect(signData.signedUrl, 307);
+      finalResponse.headers.set("Access-Control-Allow-Origin", "*");
+      finalResponse.headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      finalResponse.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-guest-token");
     }
 
-    const redirectRes = NextResponse.redirect(signData.signedUrl, 307);
-    redirectRes.headers.set("Access-Control-Allow-Origin", "*");
-    redirectRes.headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-    redirectRes.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-guest-token");
-    return redirectRes;
+    if (shouldSetCookie && tokenToSet) {
+      finalResponse.headers.set("Set-Cookie", buildGuestTokenSetCookie(tokenToSet));
+    }
+
+    return finalResponse;
   } catch (err) {
     console.error("Unhandled error in /api/customizations/upload GET:", err);
     return NextResponse.json(

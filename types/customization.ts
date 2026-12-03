@@ -34,6 +34,8 @@ export type ProductCustomizationConfig = {
   allowed_fonts?: string[];
   mode?: CustomizationMode;
   base_customization_price?: number;
+  /** Persistent administrator staging draft (isolated from live customer customization) */
+  draft_config?: Omit<ProductCustomizationConfig, "draft_config"> | null;
 };
 
 /**

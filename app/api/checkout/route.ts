@@ -5,6 +5,7 @@ import {
   validateCustomizationSubmission,
 } from "@/types/customization";
 import { buildImmutableCustomizationSnapshot } from "@/lib/3d/order-snapshot";
+import { isTestMode, saveSimulatedTestOrder } from "@/lib/test-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -285,6 +286,18 @@ function validateCheckoutRequest(
 }
 
 export async function POST(request: Request) {
+  // Production Safety Gate: Block unpaid order submission & inventory decrement until payment gateway is configured
+  if (!isTestMode(request) && process.env.NEXT_PUBLIC_PAYMENTS_ENABLED !== "true") {
+    return NextResponse.json(
+      {
+        error:
+          "Online checkout and payment collection are not yet enabled. Please contact CALVIN AATAMAKER directly to place your order.",
+        code: "PAYMENTS_NOT_CONFIGURED",
+      },
+      { status: 503 },
+    );
+  }
+
   let rawBody: unknown;
 
   try {
@@ -681,7 +694,73 @@ export async function POST(request: Request) {
     orderNotes = orderNotes ? `${orderNotes}\n${demoTag}` : demoTag;
   }
 
-  // 6. Execute atomic transactional RPC `create_checkout_order`
+  // 6. Test Mode Guard: In isolated test runs, simulate order creation without mutating shared Supabase
+  if (isTestMode(request)) {
+    const idemKey = checkoutData.idempotencyKey || crypto.randomUUID();
+    const simulatedOrderId = `ord-simulated-${idemKey}`;
+    const simulatedOrderNumber = `CA-SIM-${idemKey.slice(0, 8).toUpperCase()}`;
+
+    const simulatedOrder = {
+      id: simulatedOrderId,
+      order_number: simulatedOrderNumber,
+      order_status: "pending",
+      payment_status: "pending",
+      payment_provider: "simulated_development",
+      customer_id: customerId,
+      customer_name: checkoutData.customerName,
+      email: checkoutData.email,
+      phone: checkoutData.phone,
+      shipping_address_line1: checkoutData.address1,
+      shipping_address_line2: checkoutData.address2,
+      city: checkoutData.city,
+      state: checkoutData.state,
+      postal_code: checkoutData.postalCode,
+      country: "India",
+      subtotal,
+      shipping_amount: shippingAmount,
+      tax_amount: taxAmount,
+      discount_amount: discountAmount,
+      total_amount: totalAmount,
+      currency: "INR",
+      customer_notes: orderNotes,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      is_simulated_fixture: true,
+      order_items: processedOrderLines.map((line, idx) => ({
+        id: `item-simulated-${idx + 1}`,
+        order_id: simulatedOrderId,
+        product_id: line.product_id,
+        variant_id: line.variant_id,
+        product_name: line.product_name,
+        sku: line.sku,
+        variant_name: line.variant_name,
+        unit_price: line.unit_price,
+        quantity: line.quantity,
+        line_total: line.line_total,
+        customisation_details: line.customisation_details,
+      })),
+    };
+
+    saveSimulatedTestOrder(simulatedOrder);
+    console.log(`[TEST-MODE GUARD] Simulated checkout validated successfully. Saved fixture: ${simulatedOrderId}`);
+
+    return NextResponse.json(
+      {
+        success: true,
+        orderId: simulatedOrderId,
+        orderNumber: simulatedOrderNumber,
+        totalAmount,
+        currency: "INR",
+        paymentProvider: "simulated_development",
+        isSimulatedTest: true,
+        customerMessage:
+          "Your order request has been received. Our team will verify domestic appliance production availability.",
+      },
+      { status: 201 },
+    );
+  }
+
+  // Execute atomic transactional RPC `create_checkout_order`
   // All stock checks, decrements, orders, and order_items inserts run inside this single transaction.
   const rpcPayload = {
     p_customer_id: customerId,

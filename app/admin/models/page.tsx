@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  Box,
   Camera,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  LoaderCircle,
   Lock,
   Plus,
   RefreshCw,
@@ -20,6 +21,9 @@ import { supabase } from "@/lib/supabase/client";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { AssetIntakeDialog } from "@/components/admin/asset-intake-dialog";
+import { Admin3DModelViewer } from "@/components/admin/admin-3d-model-viewer";
+import { resolve3DModelGlbUrl } from "@/lib/3d/storage-assets";
+import { validateGlbBuffer } from "@/lib/3d/glb-validator";
 import type {
   Product3DModel,
   ProductPrintableSurface,
@@ -53,6 +57,13 @@ export default function AdminModelsPage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingModel, setEditingModel] = useState<Product3DModel | null>(null);
+  const [previewingModel, setPreviewingModel] = useState<{
+    name: string;
+    modelCode: string;
+    glbUrl: string;
+    surfaceMesh: string;
+    dimsMm?: { width: number; height: number; depth: number };
+  } | null>(null);
   const [uploadingGlb, setUploadingGlb] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -302,20 +313,44 @@ export default function AdminModelsPage() {
     setUploadingGlb(true);
     setError(null);
     try {
-      const cleanName = `${formModelCode.toLowerCase()}-v${formVersion}-${Date.now()}.glb`;
-      const filePath = `models/${cleanName}`;
+      // 1. Client-side pre-flight binary validation
+      const arrayBuffer = await file.arrayBuffer();
+      const validation = validateGlbBuffer(arrayBuffer);
+      if (!validation.isValid) {
+        throw new Error(validation.error || "The selected file is not a valid binary glTF 2.0 asset.");
+      }
 
-      const { error: uploadErr } = await supabase.storage
-        .from("product-3d-models")
-        .upload(filePath, file, {
-          cacheControl: "3600",
-          upsert: true,
-        });
+      // 2. Upload via server API route
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("model_code", formModelCode || "CALVIN-MODEL");
+      formData.append("version", String(formVersion || 1));
 
-      if (uploadErr) throw uploadErr;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
 
-      setFormGlbPath(filePath);
-      setSuccessMsg(`GLB uploaded successfully: ${filePath}`);
+      const res = await fetch("/api/admin/models/upload", {
+        method: "POST",
+        headers,
+        body: formData,
+      });
+
+      const resJson = await res.json();
+      if (!res.ok) {
+        throw new Error(resJson.error || "Failed to upload model asset.");
+      }
+
+      setFormGlbPath(resJson.storagePath);
+      if (resJson.suggestedPrintMesh) {
+        setFormFrontMeshName(resJson.suggestedPrintMesh);
+      }
+      setSuccessMsg(
+        `✓ GLB binary validated & uploaded: ${resJson.meshCount} meshes detected. Auto-mapped printable surface: "${resJson.suggestedPrintMesh}".`
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to upload GLB.";
       setError(msg);
@@ -414,16 +449,65 @@ export default function AdminModelsPage() {
           updated_at: new Date().toISOString(),
         };
 
-        const { error: surfErr } = await supabase
+        const { data: surfData, error: surfErr } = await supabase
           .from("product_printable_surfaces")
-          .upsert([surfacePayload], { onConflict: "model_id,surface_key" });
+          .upsert([surfacePayload], { onConflict: "model_id,surface_key" })
+          .select("id")
+          .maybeSingle();
 
         if (surfErr) {
           console.warn("Surface upsert warning:", surfErr.message);
         }
+
+        const savedSurfaceId = surfData?.id;
+
+        // Synchronize product customization_config: preserve all existing fields, options, and materials!
+        if (formProductId) {
+          const { data: prodData } = await supabase
+            .from("products")
+            .select("customization_config")
+            .eq("id", formProductId)
+            .maybeSingle();
+
+          const existingConfig = (prodData?.customization_config as Record<string, unknown>) || {};
+          const updatedConfig = {
+            ...existingConfig,
+            model_id: savedModelId,
+            ...(savedSurfaceId ? { surface_id: savedSurfaceId } : {}),
+          };
+
+          const { error: prodErr } = await supabase
+            .from("products")
+            .update({ customization_config: updatedConfig })
+            .eq("id", formProductId);
+
+          if (prodErr) {
+            console.warn("Product customization_config update warning:", prodErr.message);
+          }
+        }
+
+        // If this model was previously assigned to a different product, clean up that previous product's config
+        if (editingModel?.product_id && editingModel.product_id !== formProductId) {
+          const { data: prevProdData } = await supabase
+            .from("products")
+            .select("customization_config")
+            .eq("id", editingModel.product_id)
+            .maybeSingle();
+
+          if (prevProdData?.customization_config) {
+            const prevConfig = (prevProdData.customization_config as Record<string, unknown>) || {};
+            if (prevConfig.model_id === editingModel.id) {
+              const cleanedConfig = { ...prevConfig, model_id: null, surface_id: null };
+              await supabase
+                .from("products")
+                .update({ customization_config: cleanedConfig })
+                .eq("id", editingModel.product_id);
+            }
+          }
+        }
       }
 
-      setSuccessMsg(`Model "${formName}" saved successfully.`);
+      setSuccessMsg(`Model "${formName}" saved and linked successfully.`);
       setIsModalOpen(false);
       fetchCatalogue();
     } catch (err: unknown) {
@@ -723,15 +807,24 @@ export default function AdminModelsPage() {
                 })()}
 
                 {prod && (
-                  <div className="flex items-center gap-1.5 text-xs text-stone-600">
-                    <span className="text-stone-400">Linked:</span>
+                  <div className="flex items-center justify-between gap-1.5 text-xs text-stone-600">
+                    <div className="flex items-center gap-1.5 truncate">
+                      <span className="text-stone-400">Linked:</span>
+                      <Link
+                        href={`/products/${prod.slug}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 font-medium text-amber-800 hover:underline truncate"
+                      >
+                        {prod.name}
+                        <ExternalLink size={10} />
+                      </Link>
+                    </div>
                     <Link
-                      href={`/products/${prod.slug}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-1 font-medium text-amber-800 hover:underline"
+                      href={`/admin/products`}
+                      className="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 shrink-0"
+                      title="Open Customization Studio in Admin Products"
                     >
-                      {prod.name}
-                      <ExternalLink size={10} />
+                      Studio Options &rarr;
                     </Link>
                   </div>
                 )}
@@ -749,6 +842,23 @@ export default function AdminModelsPage() {
                 </button>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    onClick={() =>
+                      setPreviewingModel({
+                        name: model.name,
+                        modelCode: model.model_code,
+                        glbUrl: resolve3DModelGlbUrl(model.glb_storage_path),
+                        surfaceMesh: model.front_mesh_name,
+                        dimsMm: model.dimensions_mm,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                    title="Inspect 3D CAD model and meshes"
+                  >
+                    <Eye size={13} className="text-amber-700" />
+                    3D View
+                  </button>
+
                   <button
                     onClick={() => openIntakeModal(model)}
                     className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
@@ -770,29 +880,88 @@ export default function AdminModelsPage() {
           );
         })}
 
-        {models.length === 0 && !loading && (
-          <div className="col-span-full rounded-2xl border-2 border-dashed border-stone-200 bg-white p-12 text-center">
-            <Box size={40} className="mx-auto text-stone-300" />
-            <h3 className="mt-3 text-sm font-bold text-stone-800">No Machine Models Registered Yet</h3>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-stone-500">
-              Create your first physical machine model profile to begin configuring front-panel surfaces and branding zones.
+        {/* Built-in Reference Prototype Card */}
+        <div className="flex flex-col justify-between rounded-xl border border-dashed border-amber-300 bg-amber-50/40 p-5 shadow-xs transition-all">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
+                  CALVIN-COMPACT-01 • Prototype
+                </span>
+                <h3 className="font-bold text-stone-900">Compact Aatamaker (Built-in Prototype)</h3>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950 uppercase tracking-wider">
+                Prototype
+              </span>
+            </div>
+
+            <p className="text-xs text-stone-600 line-clamp-2">
+              Static development CAD asset stored at /models/calvin-compact-01-prototype.glb. Unverified factory dimensions.
             </p>
+
+            <div className="grid grid-cols-2 gap-2 rounded-lg bg-white/80 p-2.5 text-[11px] text-stone-600 border border-amber-200/50">
+              <div>
+                <span className="block text-[10px] text-stone-400">Cabinet Size</span>
+                <span className="font-semibold text-stone-800">480 × 880 × 340 mm</span>
+              </div>
+              <div>
+                <span className="block text-[10px] text-stone-400">Print Surface</span>
+                <span className="font-semibold text-stone-800">380 × 620 mm</span>
+              </div>
+              <div>
+                <span className="block text-[10px] text-stone-400">Front Mesh</span>
+                <span className="font-mono font-semibold text-stone-800">Front_Print_Surface</span>
+              </div>
+              <div>
+                <span className="block text-[10px] text-stone-400">Brand Logo</span>
+                <span className="font-semibold text-stone-800">Calvin_Fixed_Logo</span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-100/60 px-2.5 py-1.5 text-[11px] text-amber-900">
+              <span className="font-semibold">Fallback Notice:</span> Used automatically by storefront when no database replacement 3D model is published.
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center justify-between border-t border-amber-200/60 pt-3">
             <button
-              onClick={openCreateModal}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+              onClick={() => {
+                openCreateModal();
+                setFormModelCode("CALVIN-COMPACT-01");
+                setFormName("CALVIN Compact Domestic Flour Mill");
+                setFormGlbPath("/models/calvin-compact-01-prototype.glb");
+                setFormFrontMeshName("Front_Print_Surface");
+              }}
+              className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:text-amber-950"
             >
-              <Plus size={14} />
-              Register First Model
+              <Plus size={13} />
+              Import as DB Model
+            </button>
+
+            <button
+              onClick={() =>
+                setPreviewingModel({
+                  name: "Compact Domestic Aatamaker Prototype",
+                  modelCode: "CALVIN-COMPACT-01",
+                  glbUrl: "/models/calvin-compact-01-prototype.glb",
+                  surfaceMesh: "Front_Print_Surface",
+                  dimsMm: { width: 480, height: 880, depth: 340 },
+                })
+              }
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+            >
+              <Eye size={13} />
+              Inspect in 3D
             </button>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Add / Edit / Calibrate Modal */}
       <AdminDialog
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        maxWidth="2xl"
+        maxWidth="4xl"
         title={editingModel ? `Edit Model: ${editingModel.model_code}` : "Register New Machine Model"}
       >
         <div className="space-y-6 max-h-[75vh] overflow-y-auto px-1">
@@ -908,25 +1077,16 @@ export default function AdminModelsPage() {
 
           {/* Section 3: 3D Asset & Mesh Target */}
           <div className="space-y-3 border-t border-stone-200 pt-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              3. 3D GLTF/GLB Asset & Mesh Binding
-            </h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                3. 3D GLB Asset & Dynamic Mesh Binding
+              </h4>
+              <span className="text-[11px] text-amber-800 bg-amber-50 rounded px-2 py-0.5 border border-amber-200 font-medium">
+                Live Interactive 3D Mesh Picker
+              </span>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700">
-                  Target Front Mesh Node Name
-                </label>
-                <input
-                  type="text"
-                  value={formFrontMeshName}
-                  onChange={(e) => setFormFrontMeshName(e.target.value)}
-                  placeholder="e.g. Front_Print_Surface"
-                  className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-xs font-mono"
-                />
-                <span className="text-[10px] text-stone-500">
-                  Must match the exact node in the GLB hierarchy.
-                </span>
-              </div>
               <div>
                 <label className="block text-xs font-semibold text-stone-700">GLB Binary Upload</label>
                 <input
@@ -936,12 +1096,51 @@ export default function AdminModelsPage() {
                   disabled={uploadingGlb}
                   className="mt-1 w-full text-xs text-stone-500 file:mr-2 file:rounded-md file:border-0 file:bg-stone-100 file:px-2 file:py-1 file:text-xs file:font-semibold"
                 />
+                {uploadingGlb && (
+                  <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1 font-medium">
+                    <LoaderCircle size={12} className="animate-spin" />
+                    Validating binary glTF structure and uploading...
+                  </p>
+                )}
                 {formGlbPath && (
                   <span className="mt-1 block font-mono text-[10px] text-emerald-700 truncate">
                     Saved: {formGlbPath}
                   </span>
                 )}
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700">
+                  Target Front Mesh Node Name
+                </label>
+                <input
+                  type="text"
+                  value={formFrontMeshName}
+                  onChange={(e) => setFormFrontMeshName(e.target.value)}
+                  placeholder="e.g. Front_Print_Surface"
+                  className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-xs font-mono font-medium"
+                />
+                <span className="text-[10px] text-stone-500">
+                  Click on the front door in the 3D model below to auto-map this mesh.
+                </span>
+              </div>
+            </div>
+
+            {/* Embedded Interactive 3D Model Viewer and Mesh Inspector */}
+            <div className="mt-2">
+              <Admin3DModelViewer
+                modelUrl={resolve3DModelGlbUrl(formGlbPath || "/models/calvin-compact-01-prototype.glb")}
+                selectedSurfaceMesh={formFrontMeshName}
+                onSelectSurfaceMesh={(meshName) => {
+                  setFormFrontMeshName(meshName);
+                  setSuccessMsg(`Selected printable front mesh: "${meshName}"`);
+                }}
+                onDimensionsDetected={(dims) => {
+                  if (!dimWidthMm || dimWidthMm === 480) setDimWidthMm(dims.width);
+                  if (!dimHeightMm || dimHeightMm === 880) setDimHeightMm(dims.height);
+                  if (!dimDepthMm || dimDepthMm === 340) setDimDepthMm(dims.depth);
+                }}
+                heightPx={340}
+              />
             </div>
           </div>
 
@@ -1351,6 +1550,43 @@ export default function AdminModelsPage() {
             {saving ? "Saving..." : "Save Model Profile"}
           </button>
         </div>
+      </AdminDialog>
+
+      {/* Dedicated 3D Model Inspection Dialog */}
+      <AdminDialog
+        isOpen={!!previewingModel}
+        onClose={() => setPreviewingModel(null)}
+        maxWidth="4xl"
+        title={
+          previewingModel
+            ? `3D CAD Inspection: ${previewingModel.modelCode} — ${previewingModel.name}`
+            : "3D Model Inspection"
+        }
+      >
+        {previewingModel && (
+          <div className="space-y-4">
+            <Admin3DModelViewer
+              modelUrl={previewingModel.glbUrl}
+              selectedSurfaceMesh={previewingModel.surfaceMesh}
+              onSelectSurfaceMesh={(meshName) => {
+                setPreviewingModel((prev) => (prev ? { ...prev, surfaceMesh: meshName } : null));
+                setSuccessMsg(`Active inspected surface mesh: "${meshName}"`);
+              }}
+              heightPx={460}
+            />
+            <div className="flex items-center justify-between text-xs text-stone-500 pt-2 border-t border-stone-100">
+              <span>
+                Asset Source: <code className="font-mono text-stone-700">{previewingModel.glbUrl}</code>
+              </span>
+              <button
+                onClick={() => setPreviewingModel(null)}
+                className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+              >
+                Close Inspection
+              </button>
+            </div>
+          </div>
+        )}
       </AdminDialog>
 
       {/* Asset Intake & Reference Photos Dialog */}
