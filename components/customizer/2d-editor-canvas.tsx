@@ -845,14 +845,35 @@ export function EditorCanvas({
           </div>
         )}
 
-        {/* Workspace Canvas Container (Warm light neutral surround with clear boundaries) */}
-        <div className="w-full max-w-md rounded-2xl border border-stone-300/80 bg-[#F5F3EF] p-4 sm:p-6 shadow-xl flex items-center justify-center">
-          {/* The 2D Interactive Board (Actual Front Door Panel Surface) */}
-          <div
-            ref={containerRef}
-            data-testid="editor-canvas-board"
-            data-board-container="true"
-            className="relative rounded-xl border-2 border-stone-800 bg-[#18181C] shadow-2xl overflow-hidden select-none"
+        {/* Workspace Canvas Container (CALVIN Warm Ivory & Champagne Studio Surround) */}
+        <div className="w-full max-w-md rounded-2xl border border-[#EAE3D8] bg-gradient-to-b from-[#FAF7F2] to-[#F5EFE6] p-4 sm:p-6 shadow-[0_12px_36px_-12px_rgba(20,18,17,0.12)] flex items-center justify-center">
+          {/* Straight-On V11 Front Door Presentation Shell (392x815mm proportions, Non-Editable) */}
+          <div className="w-fit rounded-xl bg-[#2B332D] px-3 pt-2 pb-3 shadow-2xl border border-[#414D43] ring-1 ring-black/30">
+            {/* Fixed Upper Header Band + Official CALVIN Branding (116mm header, 120x30mm logo) */}
+            <div className="pointer-events-none select-none flex items-center justify-center h-[92px] rounded-t-md bg-gradient-to-b from-[#353F37] to-[#2B332D] border-b border-[#B18D60]/50 shadow-inner mb-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                data-testid="official-calvin-logo"
+                src="/images/calvin-aatamaker-logo.png"
+                alt="CALVIN"
+                className="h-[26px] w-auto object-contain opacity-95"
+              />
+            </div>
+
+            {/* Dedicated Printable Artwork Region (364x685mm) + Upper-Left Champagne Bronze Handle */}
+            <div className="relative">
+              {/* Upper-Left Champagne Bronze Handle (14x120mm, Non-Editable Hardware) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute left-[10px] top-[9%] z-30 w-3 h-[104px] rounded-full bg-gradient-to-r from-[#8C6D46] via-[#D9B88F] to-[#9A784E] shadow-[0_3px_8px_rgba(0,0,0,0.6)] border border-[#B18D60]/80"
+              />
+
+              {/* The 2D Interactive Board (Canonical Printable Artwork Surface) */}
+              <div
+                ref={containerRef}
+                data-testid="editor-canvas-board"
+                data-board-container="true"
+                className="relative rounded-md border border-stone-700/80 bg-[#18181C] shadow-inner overflow-hidden select-none"
             style={{
               width: "320px",
               height: `${Math.round((surfaceHeightMm / (surfaceWidthMm || 1)) * 320)}px`,
@@ -907,26 +928,7 @@ export function EditorCanvas({
               />
             )}
 
-            {/* TASK 4: Official Transparent CALVIN Logo Asset — OFFICIAL CALVIN BRANDING (LOCKED & UNTOUCHABLE) */}
-            {branding.enabled && (
-              <div
-                className="absolute z-30 flex items-center justify-center pointer-events-none select-none"
-                style={{
-                  left: `${brandingBox.x * 100}%`,
-                  top: `${brandingBox.y * 100}%`,
-                  width: `${brandingBox.width * 100}%`,
-                  height: `${brandingBox.height * 100}%`,
-                }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  data-testid="official-calvin-logo"
-                  src="/images/calvin-aatamaker-logo.png"
-                  alt="CALVIN"
-                  className="w-full h-full object-contain filter drop-shadow-sm pointer-events-none"
-                />
-              </div>
-            )}
+            {/* Duplicate lower logo removed — single fixed CALVIN logo lives in the upper header band */}
 
             {/* Active Canvas Layers */}
             {layers.map((layer) => {
@@ -1259,6 +1261,8 @@ export function EditorCanvas({
                 );
               })
             )}
+          </div>
+          </div>
           </div>
         </div>
 

@@ -219,7 +219,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
 
     // 1. Scene with warm ivory / subtle light beige backdrop
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#F5F3EF");
+    scene.background = null;
     sceneRef.current = scene;
 
     // 2. Camera: 35deg FOV for natural product photography without fisheye distortion
@@ -236,7 +236,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       renderer = new THREE.WebGLRenderer({
         canvas,
         antialias: true,
-        alpha: false,
+        alpha: true,
         preserveDrawingBuffer: true,
         powerPreference: "high-performance",
       });
@@ -251,7 +251,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     rendererRef.current = renderer;
 
     // 4. OrbitControls: 360-degree rotation with damping & polar constraints
@@ -323,8 +323,25 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     printTexture.flipY = false;
     printTextureRef.current = printTexture;
 
-    // 7. Load GLB Model (Dynamic storage resolution with prototype fallback)
-    const modelUrl = model?.glb_storage_path
+    // 7. Load GLB Model (Dynamic storage resolution with prototype fallback + explicit dev-only local override)
+    const localOverride = process.env.NEXT_PUBLIC_LOCAL_GLB_OVERRIDE;
+    const useLocalOverride =
+      process.env.NODE_ENV === "development" &&
+      (localOverride === "/models/calvin-compact-01-refined-v2.glb" ||
+        localOverride === "/models/calvin-compact-01-refined-v3.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v4.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v5.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v6.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v6.1.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v7.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v8.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v9.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v10.glb" ||
+        localOverride === "/models/calvin-compact-01-photoreal-v11.glb");
+
+    const modelUrl = useLocalOverride
+      ? localOverride
+      : model?.glb_storage_path
       ? resolve3DModelGlbUrl(model.glb_storage_path)
       : "/models/calvin-compact-01-prototype.glb";
 
@@ -680,6 +697,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       {/* WebGL Canvas Viewport */}
       <div
         ref={containerRef}
+        style={{ background: "linear-gradient(180deg, #FAF7F2 0%, #F5EFE6 65%, #EDE4D7 100%)" }}
         className="relative flex-1 w-full h-full min-h-[360px] sm:min-h-[420px] flex items-center justify-center cursor-grab active:cursor-grabbing"
       >
         <canvas ref={canvasRef} className="w-full h-full block" />
