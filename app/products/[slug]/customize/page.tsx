@@ -681,7 +681,7 @@ function PersonalizationStudioContent() {
             status: "draft",
             is_active: true,
             dimensions_mm: { width: 480, height: 880, depth: 340 },
-            glb_storage_path: "/models/calvin-compact-01-prototype.glb",
+            glb_storage_path: "/models/calvin-compact-01-photoreal-v11.glb",
             thumbnail_path: "/models/renders/perspective_3qtr.png",
             front_mesh_name: "Front_Print_Surface",
             created_at: new Date().toISOString(),

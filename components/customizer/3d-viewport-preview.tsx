@@ -343,7 +343,7 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       ? localOverride
       : model?.glb_storage_path
       ? resolve3DModelGlbUrl(model.glb_storage_path)
-      : "/models/calvin-compact-01-prototype.glb";
+      : "/models/calvin-compact-01-photoreal-v11.glb";
 
     setLoadingModel(true);
     setLoadError(null);
