@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import { ProductCardGalleryImage } from "@/components/storefront/product-card-gallery-image";
 import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Wheat,
@@ -59,6 +61,7 @@ export default function HomepageProductCollection({
   products,
   content,
 }: HomepageProductCollectionProps) {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const sectionTitle =
@@ -195,48 +198,45 @@ export default function HomepageProductCollection({
           <span className="hidden h-px w-20 bg-[#BD2031]/40 sm:block sm:w-32" />
         </div>
 
-        {/* Best Sellers Split Showcase Layout */}
-        <div className="grid gap-6 lg:grid-cols-[340px_1fr] xl:grid-cols-[380px_1fr] items-stretch">
+        {/* Best Sellers Unified 4-Column Grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 items-stretch">
           {/* --------------------------------------------------------------
-              1. LEFT EDITORIAL FEATURE CARD
+              1. EDITORIAL TAGLINE FEATURE CARD (Column 1, Row 1)
              -------------------------------------------------------------- */}
-          <div className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EAE3D8] bg-linear-to-b from-[#F7F3EB] to-[#FAF7F2] p-8 shadow-xs">
+          <div className="col-span-2 lg:col-span-1 relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EEEEEE] bg-white p-6 sm:p-7 shadow-xs">
+            <div className="absolute inset-x-0 top-0 h-1.5 bg-[#C82026]" aria-hidden="true" />
             <div>
-              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#BD2031]">
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#C82026]">
                 <Wheat size={15} />
-                <span>Stone Milling Purity</span>
+                <span>STONE MILLING PURITY</span>
               </div>
 
-              <h3 className="mt-4 font-display text-2xl font-bold leading-tight text-[#BD2031] sm:text-3xl">
-                {cardHeadline}
+              <h3 className="mt-3 font-display text-xl font-bold leading-snug text-[#C82026] sm:text-2xl">
+                Premium Quality for a Healthier Life
               </h3>
 
-              <p className="mt-4 text-xs leading-relaxed text-[#5E5854] sm:text-sm">
-                {cardSubtitle}
+              <p className="mt-3 text-xs leading-relaxed text-[#252525] sm:text-sm">
+                Experience the perfect blend of tradition and technology. Daily cold-stone grinding ensures fresh atta with all natural bran, germ and nutrients intact.
               </p>
             </div>
 
-            <div className="mt-8 pt-6">
+            <div className="mt-6 pt-4">
               <Link
-                href={ctaLink}
-                className="inline-flex items-center gap-2.5 rounded-full bg-[#BD2031] px-6 py-3 text-xs font-bold tracking-wide text-white shadow-sm transition-all hover:bg-[#991B2B] hover:shadow-md"
+                href="/products"
+                className="inline-flex items-center gap-2 rounded-full bg-[#C82026] px-5 py-2.5 text-xs font-bold tracking-wide text-white shadow-sm transition-all hover:bg-[#A6191E] hover:shadow-md"
               >
-                <span>{ctaText}</span>
-                <ArrowRight size={15} />
+                <span>Explore Products</span>
+                <ArrowRight size={14} />
               </Link>
 
-              <div className="mt-8 flex items-center gap-3 border-t border-[#EAE3D8] pt-4 text-[11px] font-medium text-[#8A827D]">
-                <Sparkles size={14} className="text-[#BD2031]" />
-                <span>Official Manufacturer Warranty & Dedicated Support</span>
+              <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-[#EEEEEE] bg-[#FFF8F7] px-3 py-2.5 text-[11px] font-semibold text-[#252525]">
+                <ShieldCheck size={15} className="text-[#C82026] shrink-0" />
+                <span>Official Manufacturer Warranty &amp; Dedicated Support</span>
               </div>
             </div>
           </div>
 
-          {/* --------------------------------------------------------------
-              2. RIGHT PRODUCTS GRID
-             -------------------------------------------------------------- */}
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
-            {displayProducts.map((product) => {
+          {displayProducts.map((product) => {
               const comparePrice = product.compare_at_price;
               const discountPercent =
                 comparePrice && comparePrice > product.price
@@ -248,6 +248,8 @@ export default function HomepageProductCollection({
               return (
                 <div
                   key={product.id}
+                  onMouseEnter={() => setHoveredId(product.id)}
+                  onMouseLeave={() => setHoveredId((prev) => (prev === product.id ? null : prev))}
                   className="group relative flex flex-col justify-between rounded-3xl border border-[#EAE3D8] bg-white p-5 shadow-xs transition-all duration-300 hover:border-[#D9B88F] hover:shadow-lg"
                 >
                   {/* Top Badge: Best Seller */}
@@ -268,12 +270,19 @@ export default function HomepageProductCollection({
                     href={`/products/${product.slug}`}
                     className="relative my-4 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#FAF8F5] p-6"
                   >
-                    <Image
-                      src={product.image || "/images/compact-atta-chakki.jpeg"}
+                    <ProductCardGalleryImage
+                      isCardHovered={hoveredId === product.id}
+                      images={
+                        Array.isArray((product as { images?: string[] }).images) &&
+                        (product as { images?: string[] }).images!.length > 0
+                          ? (product as { images?: string[] }).images!
+                          : Array.isArray((product as { gallery_images?: string[] }).gallery_images) &&
+                            (product as { gallery_images?: string[] }).gallery_images!.length > 0
+                          ? (product as { gallery_images?: string[] }).gallery_images!
+                          : [product.image || "/images/compact-atta-chakki.jpeg"]
+                      }
                       alt={product.name}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      className="object-contain p-2 transition-transform duration-500 group-hover:scale-108"
+                      className="p-2 transition-transform duration-500 group-hover:scale-105"
                     />
                   </Link>
 
@@ -340,7 +349,6 @@ export default function HomepageProductCollection({
                 </div>
               );
             })}
-          </div>
         </div>
       </div>
     </section>

@@ -44,9 +44,55 @@ export default function StorefrontHeader({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; imageUrl: string | null }>>([]);
   const [localSearch, setLocalSearch] = useState("");
   const [storedCartCount, setStoredCartCount] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+    supabase
+      .from("categories")
+      .select("id, name, slug, image_path")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .then(async ({ data }) => {
+        if (!active || !Array.isArray(data)) return;
+        const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+        const resolveUrl = (path: string | null | undefined) => {
+          if (!path) return null;
+          if (path.startsWith("http") || path.startsWith("/")) return path;
+          return baseUrl ? `${baseUrl}/storage/v1/object/public/product-media/${path}` : null;
+        };
+        const mapped = await Promise.all(
+          data.map(async (cat: { id: string; name: string; slug: string; image_path?: string | null }) => {
+            let imageUrl = resolveUrl(cat.image_path);
+            if (!imageUrl) {
+              const { data: prod } = await supabase
+                .from("products")
+                .select("product_images(storage_path, is_primary, sort_order)")
+                .eq("category_id", cat.id)
+                .eq("is_active", true)
+                .limit(1)
+                .maybeSingle();
+              const imgs = (prod as { product_images?: Array<{ storage_path: string; is_primary: boolean; sort_order: number }> } | null)?.product_images;
+              if (Array.isArray(imgs) && imgs.length > 0) {
+                const sorted = [...imgs].sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || a.sort_order - b.sort_order);
+                imageUrl = resolveUrl(sorted[0]?.storage_path);
+              }
+            }
+            return { id: cat.id, name: cat.name, slug: cat.slug, imageUrl };
+          })
+        );
+        if (active) setCategories(mapped);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const controlledSearch =
     typeof searchValue === "string" && Boolean(onSearchValueChange);
@@ -334,111 +380,245 @@ export default function StorefrontHeader({
       {/* ------------------------------------------------------------------
           2. SITE HEADER (Ivory Glass Navbar with Inline Search & Actions)
          ------------------------------------------------------------------ */}
-      <header className="sticky top-0 z-40 flex h-[72px] items-center justify-between gap-4 border-b border-[#EAE3D8] bg-white/95 px-4 backdrop-blur-md transition-colors sm:px-8 lg:px-12">
-        {/* Brand Lockup */}
-        <Link
-          className="flex shrink-0 items-center transition-opacity hover:opacity-90"
-          href="/"
-          aria-label="Calvin Aatamaker home"
-          onClick={closeMenu}
-        >
-          <div className="flex items-center rounded-lg border border-[#EAE3D8]/60 bg-white p-1 shadow-xs">
+      <header className="sticky top-0 z-40 w-full border-b border-[#EEEEEE] bg-white shadow-xs">
+        {/* TOP ROW: Brand, Wide Search, Support (80-90px desktop) */}
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8 min-h-[76px] lg:min-h-[86px]">
+          {/* Left: Larger CALVIN Logo */}
+          <Link
+            className="flex shrink-0 items-center transition-opacity hover:opacity-90"
+            href="/"
+            aria-label="Calvin Aatamaker home"
+            onClick={closeMenu}
+          >
             <Image
               src="/images/calvin-aatamaker-logo.png"
               alt="Calvin Aatamaker"
-              width={145}
-              height={55}
+              width={175}
+              height={66}
               priority
-              className="h-[36px] w-auto max-w-[130px] object-contain sm:h-[40px] sm:max-w-[145px]"
+              className="h-[40px] w-auto max-w-[145px] object-contain sm:h-[46px] sm:max-w-[175px]"
             />
-          </div>
-        </Link>
+          </Link>
 
-        {/* Desktop Navigation Links */}
-        <nav
-          id="storefront-main-navigation"
-          className="hidden items-center gap-5 xl:gap-7 lg:flex"
-          aria-label="Main navigation"
-        >
-          {customNavLinks && customNavLinks.length > 0 ? (
-            customNavLinks
-              .filter((link) => link.isEnabled !== false)
-              .map((link) => {
-                const activeChildren = (link.children || []).filter(
-                  (c) => c.isEnabled !== false
-                );
-
-                if (activeChildren.length > 0) {
-                  return (
-                    <div key={link.id} className="relative group py-2">
-                      <Link
-                        href={link.href}
-                        className={`inline-flex items-center gap-1 text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                          isLinkActive(link.href)
-                            ? "font-bold text-[#BD2031]"
-                            : "text-[#141211]"
-                        }`}
-                        target={link.isExternal ? "_blank" : undefined}
-                        rel={link.isExternal ? "noopener noreferrer" : undefined}
-                      >
-                        <span>{link.label}</span>
-                        <ChevronDown
-                          size={12}
-                          className="transition-transform group-hover:rotate-180 text-stone-500"
-                        />
-                      </Link>
-                      <div className="absolute left-0 top-full pt-1.5 hidden group-hover:block z-50 min-w-[210px]">
-                        <div className="rounded-xl border border-[#EAE3D8] bg-white p-2 shadow-lg backdrop-blur-md">
-                          {activeChildren.map((child) => (
-                            <Link
-                              key={child.id}
-                              href={child.href}
-                              target={child.isExternal ? "_blank" : undefined}
-                              rel={child.isExternal ? "noopener noreferrer" : undefined}
-                              className="block rounded-lg px-3 py-2 text-xs font-medium text-stone-800 hover:bg-[#FAF8F5] hover:text-[#BD2031] transition"
-                            >
-                              {child.label}
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  );
+          {/* Center: Wide Product Search Bar (Desktop & Tablet) */}
+          <form
+            onSubmit={submitSearch}
+            className="hidden md:flex flex-1 max-w-2xl h-[48px] items-center rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-4 focus-within:border-[#C82026] focus-within:bg-white transition-colors"
+            role="search"
+          >
+            <input
+              type="search"
+              value={currentSearch}
+              onChange={(e) => {
+                if (controlledSearch && onSearchValueChange) {
+                  onSearchValueChange(e.target.value);
+                } else {
+                  setLocalSearch(e.target.value);
                 }
+              }}
+              placeholder="Search products, models and accessories..."
+              aria-label="Search products, models and accessories"
+              className="w-full bg-transparent text-sm text-[#252525] placeholder:text-[#737373] focus:outline-none"
+            />
+            <button
+              type="submit"
+              aria-label="Submit search"
+              className="ml-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#C82026] text-white hover:bg-[#A6191E] transition-colors cursor-pointer"
+            >
+              <Search size={16} />
+            </button>
+          </form>
 
-                return (
-                  <Link
-                    key={link.id}
-                    href={link.href}
-                    className={`text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                      isLinkActive(link.href)
-                        ? "font-bold text-[#BD2031]"
-                        : "text-[#141211]"
-                    }`}
-                    target={link.isExternal ? "_blank" : undefined}
-                    rel={link.isExternal ? "noopener noreferrer" : undefined}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })
-          ) : (
-            <>
+          {/* Right: Customer Support (Desktop) + Mobile/Tablet Actions */}
+          <div className="flex items-center gap-3">
+            <div className="hidden lg:flex items-center gap-2.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3.5 py-2">
+              <Headphones size={18} className="text-[#C82026] shrink-0" />
+              <div className="leading-tight text-left">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#737373]">
+                  Customer Support
+                </p>
+                <p className="text-xs font-semibold text-[#252525]">{contactPhone}</p>
+              </div>
+            </div>
+
+            {/* Mobile/Tablet Search Toggle */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              aria-label="Toggle search"
+              className="inline-flex md:hidden h-10 w-10 items-center justify-center rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] text-[#252525] hover:border-[#C82026] transition-colors"
+            >
+              {searchOpen ? <X size={18} /> : <Search size={18} />}
+            </button>
+
+            {/* Mobile/Tablet Cart Button */}
+            {onOpenCart ? (
+              <button
+                type="button"
+                onClick={onOpenCart}
+                aria-label="Open shopping cart"
+                className="relative inline-flex lg:hidden h-10 items-center gap-1.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026] transition-colors"
+              >
+                <ShoppingBag size={17} className="text-[#C82026]" />
+                <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {displayedCartCount}
+                </span>
+              </button>
+            ) : (
+              <Link
+                href="/cart"
+                aria-label="Shopping cart"
+                className="relative inline-flex lg:hidden h-10 items-center gap-1.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026] transition-colors"
+              >
+                <ShoppingBag size={17} className="text-[#C82026]" />
+                <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {displayedCartCount}
+                </span>
+              </Link>
+            )}
+
+            {/* Mobile/Tablet Hamburger */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
+              className="inline-flex lg:hidden h-10 w-10 items-center justify-center rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] text-[#252525] hover:border-[#C82026] transition-colors"
+            >
+              {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Expandable Search Bar */}
+        {searchOpen && (
+          <div className="border-t border-[#EEEEEE] bg-[#FFF8F7] px-4 py-3 md:hidden">
+            <form onSubmit={submitSearch} className="flex items-center gap-2">
+              <input
+                type="search"
+                value={currentSearch}
+                onChange={(e) => {
+                  if (controlledSearch && onSearchValueChange) {
+                    onSearchValueChange(e.target.value);
+                  } else {
+                    setLocalSearch(e.target.value);
+                  }
+                }}
+                placeholder="Search products, models and accessories..."
+                aria-label="Search products, models and accessories"
+                className="flex-1 rounded-lg border border-[#EEEEEE] bg-white px-3 py-2 text-xs text-[#252525] placeholder:text-[#737373] focus:border-[#C82026] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-[#C82026] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* SECOND ROW: Red Navigation Bar + Account & Cart (Desktop) */}
+        <div className="hidden lg:block bg-[#C82026] text-white">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8 h-12">
+            <nav
+              id="storefront-main-navigation"
+              className="flex items-center gap-7"
+              aria-label="Main navigation"
+            >
               <Link
                 href="/"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                  pathname === "/" ? "font-bold text-[#BD2031]" : "text-[#141211]"
+                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                  pathname === "/" ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
                 Home
               </Link>
 
+              {/* Categories Mega Menu Trigger (Hover + Keyboard/Click Fallback) */}
+              <div
+                className="relative"
+                onMouseEnter={() => setCategoriesOpen(true)}
+                onMouseLeave={() => setCategoriesOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setCategoriesOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setCategoriesOpen(false);
+                  }}
+                  aria-expanded={categoriesOpen}
+                  aria-haspopup="true"
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    pathname.startsWith("/categories/") || categoriesOpen
+                      ? "bg-white text-[#C82026]"
+                      : "bg-white/15 text-white hover:bg-white/25"
+                  }`}
+                >
+                  <span>Categories</span>
+                  <ChevronDown size={14} className={`transition-transform ${categoriesOpen ? "rotate-180" : ""}`} />
+                </button>
+
+                {categoriesOpen && (
+                  <div className="absolute left-0 top-full pt-2 z-50 w-[560px] max-w-[90vw]">
+                    <div className="rounded-xl border border-[#EEEEEE] bg-white p-4 shadow-xl text-[#252525]">
+                      <div className="flex items-center justify-between border-b border-[#EEEEEE] pb-2.5 mb-3">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#C82026]">
+                          Explore Our Categories
+                        </span>
+                        <Link
+                          href="/products"
+                          onClick={() => setCategoriesOpen(false)}
+                          className="text-xs font-semibold text-[#C82026] hover:underline"
+                        >
+                          View All Products →
+                        </Link>
+                      </div>
+                      {categories.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                          {categories.map((cat) => (
+                            <Link
+                              key={cat.id}
+                              href={`/categories/${cat.slug}`}
+                              onClick={() => setCategoriesOpen(false)}
+                              className="group flex items-center gap-3 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7]/60 p-2 hover:border-[#C82026] hover:bg-[#FFF8F7] transition-colors"
+                            >
+                              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
+                                {cat.imageUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={cat.imageUrl}
+                                    alt={cat.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="text-[10px] font-bold text-[#C82026]">CALVIN</span>
+                                )}
+                              </div>
+                              <span className="text-xs font-semibold text-[#252525] group-hover:text-[#C82026] transition-colors">
+                                {cat.name}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      ) : (
+                        <Link
+                          href="/products"
+                          onClick={() => setCategoriesOpen(false)}
+                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[#252525] hover:bg-[#FFF8F7]"
+                        >
+                          Browse All Products
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <Link
                 href="/products"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                  pathname.startsWith("/products")
-                    ? "font-bold text-[#BD2031]"
-                    : "text-[#141211]"
+                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                  isLinkActive("/products") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
                 Shop
@@ -446,320 +626,176 @@ export default function StorefrontHeader({
 
               <Link
                 href="/pages/about"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                  pathname === "/pages/about"
-                    ? "font-bold text-[#BD2031]"
-                    : "text-[#141211]"
+                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                  isLinkActive("/pages/about") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
                 About Us
               </Link>
 
               <Link
-                href={`${homePrefix}#why-calvin`}
-                className="text-xs font-semibold tracking-wide text-[#141211] transition-colors hover:text-[#BD2031] xl:text-[13px]"
-              >
-                Why CALVIN
-              </Link>
-
-              <Link
-                href={`${homePrefix}#reviews`}
-                className="text-xs font-semibold tracking-wide text-[#141211] transition-colors hover:text-[#BD2031] xl:text-[13px]"
-              >
-                Reviews
-              </Link>
-
-              <Link
-                href={`${homePrefix}#faq`}
-                className="text-xs font-semibold tracking-wide text-[#141211] transition-colors hover:text-[#BD2031] xl:text-[13px]"
-              >
-                FAQ
-              </Link>
-
-              <Link
                 href="/pages/contact"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-[#BD2031] xl:text-[13px] ${
-                  pathname.startsWith("/pages/contact")
-                    ? "font-bold text-[#BD2031]"
-                    : "text-[#141211]"
+                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                  isLinkActive("/pages/contact") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
-                Contact
+                Contact Us
               </Link>
-            </>
-          )}
-        </nav>
+            </nav>
 
-        {/* Right Actions: Search Box + Account + Cart + Mobile Toggle */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Desktop Inline Search Bar */}
-          <form
-            onSubmit={submitSearch}
-            className="hidden items-center md:flex"
-            role="search"
-          >
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                value={currentSearch}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (controlledSearch) {
-                    onSearchValueChange?.(val);
-                  } else {
-                    setLocalSearch(val);
-                  }
-                }}
-                placeholder="Search products..."
-                className="h-9 w-44 rounded-full border border-[#D9D2C7] bg-[#FAF8F5] pl-3.5 pr-8 text-xs text-[#141211] transition-all placeholder:text-[#8A827D] focus:w-56 focus:border-[#BD2031] focus:bg-white focus:outline-hidden lg:w-48 xl:w-56"
-              />
-              <button
-                type="submit"
-                aria-label="Submit search"
-                className="absolute right-2.5 text-[#8A827D] transition-colors hover:text-[#BD2031]"
+            {/* Right: Account & Cart */}
+            <div className="flex items-center gap-4">
+              <Link
+                href={isAuthenticated ? "/account" : "/login"}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-white/80 transition-colors"
               >
-                <Search size={15} />
-              </button>
-            </div>
-          </form>
+                <User size={15} />
+                <span>{isAuthenticated ? "Account" : "Sign In"}</span>
+              </Link>
 
-          {/* Mobile Search Button */}
-          <button
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] text-[#141211] transition-colors hover:bg-stone-50 md:hidden"
-            aria-label={searchOpen ? "Close search" : "Open search"}
-            aria-expanded={searchOpen}
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setSearchOpen((v) => !v);
-            }}
-            type="button"
-          >
-            {searchOpen ? <X size={18} /> : <Search size={18} />}
-          </button>
+              <span className="h-4 w-px bg-white/30" aria-hidden="true" />
 
-          {/* User Account Link */}
-          <Link
-            href={isAuthenticated ? "/account" : "/login"}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] text-[#141211] transition-colors hover:border-[#D9B88F] hover:bg-stone-50"
-            aria-label={
-              isAuthenticated ? "Open my account" : "Customer sign in"
-            }
-            title={isAuthenticated ? "My Account" : "Sign In"}
-          >
-            <User size={18} />
-          </Link>
-
-          {/* Cart Button */}
-          {onOpenCart ? (
-            <button
-              className="relative flex h-9 items-center gap-1.5 rounded-full border border-[#EAE3D8] bg-white px-3 text-xs font-semibold text-[#141211] transition-colors hover:border-[#D9B88F] hover:bg-stone-50"
-              onClick={onOpenCart}
-              aria-label={`Open cart, ${displayedCartCount} items`}
-              type="button"
-            >
-              <ShoppingBag size={17} />
-              <span className="hidden sm:inline">Cart</span>
-              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#BD2031] px-1 text-[11px] font-bold text-white">
-                {displayedCartCount}
-              </span>
-            </button>
-          ) : (
-            <Link
-              className="relative flex h-9 items-center gap-1.5 rounded-full border border-[#EAE3D8] bg-white px-3 text-xs font-semibold text-[#141211] transition-colors hover:border-[#D9B88F] hover:bg-stone-50"
-              href="/cart"
-              aria-label={`Open cart, ${displayedCartCount} items`}
-            >
-              <ShoppingBag size={17} />
-              <span className="hidden sm:inline">Cart</span>
-              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#BD2031] px-1 text-[11px] font-bold text-white">
-                {displayedCartCount}
-              </span>
-            </Link>
-          )}
-
-          {/* Mobile Menu Toggle */}
-          <button
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] text-[#141211] transition-colors hover:bg-stone-50 lg:hidden"
-            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="storefront-mobile-drawer"
-            onClick={() => {
-              setSearchOpen(false);
-              setMobileMenuOpen((v) => !v);
-            }}
-            type="button"
-          >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-
-        {/* Mobile Search Dropdown Bar */}
-        {searchOpen && (
-          <div className="absolute inset-x-0 top-[72px] z-50 border-b border-[#EAE3D8] bg-white p-3 shadow-lg md:hidden">
-            <form onSubmit={submitSearch} className="flex items-center gap-2">
-              <div className="relative flex flex-1 items-center">
-                <input
-                  autoFocus
-                  value={currentSearch}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (controlledSearch) {
-                      onSearchValueChange?.(val);
-                    } else {
-                      setLocalSearch(val);
-                    }
-                  }}
-                  placeholder="Search products..."
-                  className="h-10 w-full rounded-lg border border-[#D9D2C7] bg-[#FAF8F5] pl-3 pr-8 text-sm focus:border-[#BD2031] focus:bg-white focus:outline-hidden"
-                />
+              {onOpenCart ? (
                 <button
-                  type="submit"
-                  aria-label="Submit mobile search"
-                  className="absolute right-2.5 text-[#8A827D]"
+                  type="button"
+                  onClick={onOpenCart}
+                  className="inline-flex items-center gap-2 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7] transition-colors cursor-pointer"
                 >
-                  <Search size={16} />
+                  <ShoppingBag size={14} />
+                  <span>Cart</span>
+                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {displayedCartCount}
+                  </span>
                 </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSearchOpen(false)}
-                className="rounded-lg border border-[#EAE3D8] px-3 py-2 text-xs font-semibold text-[#5E5854]"
-              >
-                Cancel
-              </button>
-            </form>
+              ) : (
+                <Link
+                  href="/cart"
+                  className="inline-flex items-center gap-2 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7] transition-colors"
+                >
+                  <ShoppingBag size={14} />
+                  <span>Cart</span>
+                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {displayedCartCount}
+                  </span>
+                </Link>
+              )}
+            </div>
           </div>
-        )}
+        </div>
       </header>
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div
-          id="storefront-mobile-drawer"
-          className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden"
-        >
-          <div className="flex h-[72px] items-center justify-between border-b border-[#EAE3D8] px-5">
-            <Image
-              src="/images/calvin-aatamaker-logo.png"
-              alt="Calvin Aatamaker"
-              width={130}
-              height={50}
-              className="h-[36px] w-auto object-contain"
-            />
-            <button
+        <div className="lg:hidden fixed inset-x-0 top-[76px] bottom-0 z-50 overflow-y-auto bg-white border-t border-[#EEEEEE] px-4 py-5">
+          <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
+            <Link
+              href="/"
               onClick={closeMenu}
-              aria-label="Close navigation"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] text-[#141211]"
+              className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                pathname === "/" ? "bg-[#FFF8F7] text-[#C82026]" : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
             >
-              <X size={20} />
-            </button>
-          </div>
+              Home
+            </Link>
 
-          <div className="flex-1 overflow-y-auto px-6 py-6">
-            <nav className="flex flex-col gap-4 text-base font-semibold text-[#141211]">
-              {customNavLinks && customNavLinks.length > 0 ? (
-                customNavLinks
-                  .filter((link) => link.isEnabled !== false)
-                  .map((link) => {
-                    const activeChildren = (link.children || []).filter(
-                      (c) => c.isEnabled !== false
-                    );
+            {/* Tap-to-Expand Categories */}
+            <div className="rounded-lg border border-[#EEEEEE] bg-[#FFF8F7]/50">
+              <button
+                type="button"
+                onClick={() => setMobileCategoriesOpen((prev) => !prev)}
+                aria-expanded={mobileCategoriesOpen}
+                className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-semibold text-[#252525]"
+              >
+                <span>Categories</span>
+                <ChevronDown
+                  size={16}
+                  className={`text-[#C82026] transition-transform ${mobileCategoriesOpen ? "rotate-180" : ""}`}
+                />
+              </button>
 
-                    return (
-                      <div key={link.id} className="border-b border-[#F5EFE6] pb-3">
-                        <Link
-                          href={link.href}
-                          onClick={closeMenu}
-                          className="hover:text-[#BD2031] transition"
-                        >
-                          {link.label}
-                        </Link>
-                        {activeChildren.length > 0 && (
-                          <div className="mt-2 ml-2 flex flex-col gap-2 pl-3 border-l-2 border-[#EAE3D8]">
-                            {activeChildren.map((child) => (
-                              <Link
-                                key={child.id}
-                                href={child.href}
-                                onClick={closeMenu}
-                                className="text-sm font-medium text-[#5E5854] hover:text-[#BD2031] transition"
-                              >
-                                {child.label}
-                              </Link>
-                            ))}
-                          </div>
+              {mobileCategoriesOpen && (
+                <div className="border-t border-[#EEEEEE] bg-white p-2 space-y-1">
+                  {categories.map((cat) => (
+                    <Link
+                      key={cat.id}
+                      href={`/categories/${cat.slug}`}
+                      onClick={() => {
+                        setMobileCategoriesOpen(false);
+                        closeMenu();
+                      }}
+                      className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#252525] hover:bg-[#FFF8F7] hover:text-[#C82026]"
+                    >
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-[#FFF8F7] flex items-center justify-center">
+                        {cat.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="text-[9px] font-bold text-[#C82026]">CALVIN</span>
                         )}
                       </div>
-                    );
-                  })
-              ) : (
-                <>
-                  <Link
-                    href="/"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    Home
-                  </Link>
+                      <span>{cat.name}</span>
+                    </Link>
+                  ))}
                   <Link
                     href="/products"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
+                    onClick={() => {
+                      setMobileCategoriesOpen(false);
+                      closeMenu();
+                    }}
+                    className="block rounded-lg px-2.5 py-2 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7]"
                   >
-                    Shop All Products
+                    View All Products →
                   </Link>
-                  <Link
-                    href="/pages/about"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    About Us
-                  </Link>
-                  <Link
-                    href="/#why-calvin"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    Why CALVIN
-                  </Link>
-                  <Link
-                    href="/#reviews"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    Customer Reviews
-                  </Link>
-                  <Link
-                    href="/#faq"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    FAQ
-                  </Link>
-                  <Link
-                    href="/pages/contact"
-                    onClick={closeMenu}
-                    className="border-b border-[#F5EFE6] pb-3"
-                  >
-                    Contact Us
-                  </Link>
-                </>
+                </div>
               )}
-              <Link
-                href={isAuthenticated ? "/account" : "/login"}
-                onClick={closeMenu}
-                className="pt-2 text-[#BD2031]"
-              >
-                {isAuthenticated ? "My Account" : "Sign In"}
-              </Link>
-            </nav>
-          </div>
+            </div>
 
-          <div className="border-t border-[#EAE3D8] bg-[#FAF8F5] p-5 text-center text-xs text-[#5E5854]">
-            <p className="font-semibold text-[#141211]">
-              CALVIN Aatamaker Customer Care
-            </p>
-            <p className="mt-1">{contactPhone} · {contactEmail}</p>
-          </div>
+            <Link
+              href="/products"
+              onClick={closeMenu}
+              className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/products") ? "bg-[#FFF8F7] text-[#C82026]" : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              Shop
+            </Link>
+
+            <Link
+              href="/pages/about"
+              onClick={closeMenu}
+              className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/pages/about") ? "bg-[#FFF8F7] text-[#C82026]" : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              About Us
+            </Link>
+
+            <Link
+              href="/pages/contact"
+              onClick={closeMenu}
+              className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/pages/contact") ? "bg-[#FFF8F7] text-[#C82026]" : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              Contact Us
+            </Link>
+
+            <div className="my-2 border-t border-[#EEEEEE]" />
+
+            <Link
+              href={isAuthenticated ? "/account" : "/login"}
+              onClick={closeMenu}
+              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#252525] hover:bg-[#FFF8F7]"
+            >
+              <User size={16} className="text-[#C82026]" />
+              <span>{isAuthenticated ? "Account" : "Sign In"}</span>
+            </Link>
+
+            <div className="mt-2 rounded-xl border border-[#EEEEEE] bg-[#FFF8F7] p-3 text-xs text-[#252525]">
+              <p className="font-bold text-[#C82026]">Customer Support</p>
+              <p className="mt-0.5 font-medium">{contactPhone}</p>
+            </div>
+          </nav>
         </div>
       )}
     </>

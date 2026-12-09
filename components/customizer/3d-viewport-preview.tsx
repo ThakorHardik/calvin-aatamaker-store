@@ -398,12 +398,17 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
                 "/images/calvin-aatamaker-logo.png",
                 (tex) => {
                   tex.colorSpace = THREE.SRGBColorSpace;
+                  mesh.renderOrder = 2;
                   mesh.material = new THREE.MeshStandardMaterial({
                     map: tex,
                     transparent: true,
                     roughness: 0.2,
                     metalness: 0.1,
                     depthWrite: false,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -2,
+                    polygonOffsetUnits: -2,
+                    side: THREE.DoubleSide,
                   });
                 }
               );
@@ -481,6 +486,38 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
       }
     };
   }, [model, surface, targetCenter, updateFrontSurfaceTexture]);
+
+  // ---------------------------------------------------------------------------
+  // 2b. Live Cabinet & Door Finish Material Mapping
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    const root = modelRootRef.current;
+    if (!root) return;
+    const FINISH_PALETTE: Record<string, { color: number; roughness: number; metalness: number }> = {
+      matte_black: { color: 0x222426, roughness: 0.62, metalness: 0.15 },
+      warm_teak: { color: 0x7c5333, roughness: 0.52, metalness: 0.08 },
+      brushed_brass: { color: 0xb18d60, roughness: 0.30, metalness: 0.85 },
+      olive_porcelain: { color: 0x414d43, roughness: 0.42, metalness: 0.10 },
+      warm_porcelain: { color: 0xe9e2d6, roughness: 0.38, metalness: 0.06 },
+    };
+    const spec = FINISH_PALETTE[finish || "matte_black"] || FINISH_PALETTE.matte_black;
+    const EXTERIOR_MESHES = new Set(["Cabinet_Body", "Front_Door_Frame", "Top_Hopper_Lid"]);
+    root.traverse((child) => {
+      if (!(child as THREE.Mesh).isMesh) return;
+      const mesh = child as THREE.Mesh;
+      if (!EXTERIOR_MESHES.has(mesh.name)) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((mat) => {
+        if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+          const std = mat as THREE.MeshStandardMaterial;
+          std.color.setHex(spec.color);
+          std.roughness = spec.roughness;
+          std.metalness = spec.metalness;
+          std.needsUpdate = true;
+        }
+      });
+    });
+  }, [finish, loadingModel]);
 
   // ---------------------------------------------------------------------------
   // 3. Camera Preset Controls

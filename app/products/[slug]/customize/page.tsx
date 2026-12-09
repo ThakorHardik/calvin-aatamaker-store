@@ -384,7 +384,7 @@ function PersonalizationStudioContent() {
 
   // Stepper State (Guided 4-Step Customer Journey)
   const [currentStep, setCurrentStep] = useState<CustomizationStep>("options");
-  const [visualStageMode, setVisualStageMode] = useState<"3d" | "2d" | "photos">("3d");
+  const [visualStageMode, setVisualStageMode] = useState<"3d" | "2d" | "photos">("2d");
 
   // 3D Model & Printable Surface State
   const [modelProfile, setModelProfile] = useState<Product3DModel | null>(null);
@@ -991,7 +991,7 @@ function PersonalizationStudioContent() {
   useEffect(() => {
     if (currentStep === "personalise") {
       setVisualStageMode("2d");
-    } else if (currentStep === "preview" || currentStep === "options" || currentStep === "review") {
+    } else if (currentStep === "preview" || currentStep === "review") {
       setVisualStageMode("3d");
     }
   }, [currentStep]);
@@ -1550,44 +1550,41 @@ function PersonalizationStudioContent() {
               {/* Stage Top Bar: Mode Toggles */}
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setVisualStageMode("3d")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "3d"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "text-stone-600 hover:bg-stone-100"
+                  {/* Two-Step Sequential Progress Indicator */}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVisualStageMode("2d");
+                        if (currentStep !== "personalise") setCurrentStep("personalise");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold tracking-wide transition ${
+                        visualStageMode === "2d"
+                          ? "bg-[#414D43] text-white shadow-xs ring-1 ring-[#B18D60]/50"
+                          : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
                       }`}
-                  >
-                    <Rotate3d size={14} />
-                    <span>3D Orbit View</span>
-                  </button>
+                    >
+                      <span className={visualStageMode === "2d" ? "text-[#B18D60]" : "text-[#8A6D46]"}>01</span>
+                      <span className="hidden xs:inline">—</span>
+                      <span>CUSTOMIZE YOUR DOOR</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVisualStageMode("2d");
-                      if (currentStep !== "personalise") setCurrentStep("personalise");
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "2d"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "text-stone-600 hover:bg-stone-100"
-                      }`}
-                  >
-                    <Palette size={14} />
-                    <span>2D Door Artwork</span>
-                  </button>
+                    <span className="text-[#B18D60] text-xs font-bold select-none" aria-hidden="true">→</span>
 
-                  <button
-                    type="button"
-                    onClick={() => setVisualStageMode("photos")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${visualStageMode === "photos"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "text-stone-600 hover:bg-stone-100"
+                    <button
+                      type="button"
+                      onClick={() => setVisualStageMode("3d")}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold tracking-wide transition ${
+                        visualStageMode === "3d"
+                          ? "bg-[#414D43] text-white shadow-xs ring-1 ring-[#B18D60]/50"
+                          : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
                       }`}
-                  >
-                    <Camera size={14} />
-                    <span>Machine Photos</span>
-                  </button>
+                    >
+                      <span className={visualStageMode === "3d" ? "text-[#B18D60]" : "text-[#8A6D46]"}>02</span>
+                      <span className="hidden xs:inline">—</span>
+                      <span>3D PREVIEW</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -1638,6 +1635,21 @@ function PersonalizationStudioContent() {
                     initialLayers={canvasLayers}
                     onLayersChange={setCanvasLayers}
                   />
+
+                  <div className="mt-4 pt-4 border-t border-[#EAE3D8] flex justify-end">
+                    <button
+                      type="button"
+                      data-testid="continue-to-3d-btn"
+                      onClick={() => {
+                        setVisualStageMode("3d");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#414D43] hover:bg-[#333D35] text-white px-5 py-3 text-sm font-semibold shadow-sm border border-[#B18D60]/40 transition cursor-pointer"
+                    >
+                      <span>Continue to 3D Preview</span>
+                      <span className="text-[#B18D60]" aria-hidden="true">→</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1666,6 +1678,22 @@ function PersonalizationStudioContent() {
                     layers={canvasLayers}
                     finish={selectedFinish}
                   />
+                  {visualStageMode === "3d" && (
+                    <div className="mt-4 pt-3 border-t border-[#EAE3D8] flex items-center justify-between">
+                      <button
+                        type="button"
+                        data-testid="back-to-edit-artwork-btn"
+                        onClick={() => {
+                          setVisualStageMode("2d");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#FAF7F2] hover:bg-[#F2ECE1] text-[#414D43] px-4 py-2.5 text-xs sm:text-sm font-semibold border border-[#EAE3D8] hover:border-[#B18D60] transition cursor-pointer"
+                      >
+                        <span className="text-[#B18D60]" aria-hidden="true">←</span>
+                        <span>Back to Edit Artwork</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -326,19 +326,34 @@ export function EditorCanvas({
     }
   };
 
-  // Add Photo Layer
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
 
+  const addPhotoFromFile = (file: File, dropPoint?: { clientX: number; clientY: number }) => {
+    const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setConflictWarning("Unsupported file type. Please drop a JPG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setConflictWarning("Image file is too large (max 15 MB).");
+      return;
+    }
     const localUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const aspect = img.width / img.height;
+      const aspect = img.width / img.height || 1;
       const width = 0.5;
-      const height = (width * (surfaceWidthMm / surfaceHeightMm)) / aspect;
+      const height = Math.min(0.8, (width * (surfaceWidthMm / surfaceHeightMm)) / aspect);
+      let x = 0.25;
+      let y = 0.25;
+      if (dropPoint && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const normX = (dropPoint.clientX - rect.left) / (rect.width || 1);
+        const normY = (dropPoint.clientY - rect.top) / (rect.height || 1);
+        x = Math.max(0.02, Math.min(1 - width - 0.02, normX - width / 2));
+        y = Math.max(0.02, Math.min(1 - height - 0.02, normY - height / 2));
+      }
       const layerId = `photo-${Date.now()}`;
-
       const newLayer: PhotoLayer = {
         id: layerId,
         type: "photo",
@@ -349,79 +364,28 @@ export function EditorCanvas({
         visible: true,
         locked: false,
         opacity: 1,
+        x,
+        y,
+        width,
+        height,
         zIndex: layers.length + 1,
-        x: 0.25,
-        y: 0.35,
-        width: Math.min(0.8, width),
-        height: Math.min(0.6, height),
-        rotationDeg: 0,
         imageUrl: localUrl,
         sourceWidthPx: img.width,
         sourceHeightPx: img.height,
+        rotationDeg: 0,
       };
-
-      const check = isPlacementSafeFromProtectedBranding(
-        newLayer,
-        branding,
-        surfaceWidthMm,
-        surfaceHeightMm,
-      );
-      if (!check.isSafe) {
-        setConflictWarning(check.conflictReason || null);
-      } else {
-        setConflictWarning(null);
-      }
-
-      const next = [...layers, newLayer];
-      updateLayers(next);
-      setSelectedLayerId(newLayer.id);
-
-      // Automatically backup to local IndexedDB for large photo blobs
-      void saveLocalArtworkBlob(layerId, {
-        blob: file,
-        filename: file.name,
-        mimeType: file.type || "image/jpeg",
-        sizeBytes: file.size,
-      });
-
-      // Async storage upload via API with persistent guest session token
-      const guestToken = getOrCreateGuestToken();
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("type", "photo");
-      if (guestToken) {
-        formData.append("guestToken", guestToken);
-      }
-      fetch("/api/customizations/upload", {
-        method: "POST",
-        body: formData,
-        headers: guestToken ? { "x-guest-token": guestToken } : undefined,
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json) => {
-          if (json?.storagePath) {
-            updateLayers(
-              next.map((l) =>
-                l.id === layerId
-                  ? ({
-                      ...l,
-                      imageUrl: json.url || (l as PhotoLayer).imageUrl,
-                      storagePath: json.storagePath,
-                      originalFilename: file.name,
-                      mimeType: file.type || json.contentType || "image/jpeg",
-                      fileSizeBytes: file.size || json.sizeBytes,
-                      assetId: json.storagePath || l.id,
-                    } as PhotoLayer)
-                  : l,
-              ),
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn("Async storage upload failed (IndexedDB local fallback preserved):", err);
-        });
+      onLayersChange([...layers, newLayer]);
+      setSelectedLayerId(layerId);
+      setConflictWarning(null);
     };
     img.src = localUrl;
+  };
+
+  // Add Photo Layer
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    addPhotoFromFile(file);
     e.target.value = "";
   };
 
@@ -845,18 +809,20 @@ export function EditorCanvas({
           </div>
         )}
 
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] items-start gap-4 w-full min-w-0">
+          <div className="w-full min-w-0 flex justify-center">
         {/* Workspace Canvas Container (CALVIN Warm Ivory & Champagne Studio Surround) */}
-        <div className="w-full max-w-md rounded-2xl border border-[#EAE3D8] bg-gradient-to-b from-[#FAF7F2] to-[#F5EFE6] p-4 sm:p-6 shadow-[0_12px_36px_-12px_rgba(20,18,17,0.12)] flex items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl border border-[#EAE3D8] bg-gradient-to-b from-[#FAF7F2] to-[#F5EFE6] p-4 sm:p-6 shadow-[0_12px_36px_-12px_rgba(20,18,17,0.12)] flex flex-col items-center justify-center gap-4">
           {/* Straight-On V11 Front Door Presentation Shell (392x815mm proportions, Non-Editable) */}
-          <div className="w-fit rounded-xl bg-[#2B332D] px-3 pt-2 pb-3 shadow-2xl border border-[#414D43] ring-1 ring-black/30">
+          <div className="w-full max-w-[346px] rounded-xl bg-[#2B332D] px-3 pt-2 pb-3 shadow-2xl border border-[#414D43] ring-1 ring-black/30">
             {/* Fixed Upper Header Band + Official CALVIN Branding (116mm header, 120x30mm logo) */}
-            <div className="pointer-events-none select-none flex items-center justify-center h-[92px] rounded-t-md bg-gradient-to-b from-[#353F37] to-[#2B332D] border-b border-[#B18D60]/50 shadow-inner mb-1">
+            <div className="pointer-events-none select-none flex items-center justify-center h-[72px] rounded-t-md bg-gradient-to-b from-[#353F37] to-[#2B332D] border-b border-[#B18D60]/50 shadow-inner mb-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 data-testid="official-calvin-logo"
                 src="/images/calvin-aatamaker-logo.png"
                 alt="CALVIN"
-                className="h-[26px] w-auto object-contain opacity-95"
+                className="h-[24px] w-auto object-contain opacity-95"
               />
             </div>
 
@@ -872,11 +838,34 @@ export function EditorCanvas({
               <div
                 ref={containerRef}
                 data-testid="editor-canvas-board"
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsFileDragOver(true);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!isFileDragOver) setIsFileDragOver(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.currentTarget === e.target) setIsFileDragOver(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsFileDragOver(false);
+                  const file = e.dataTransfer?.files?.[0];
+                  if (file) {
+                    addPhotoFromFile(file, { clientX: e.clientX, clientY: e.clientY });
+                  }
+                }}
                 data-board-container="true"
-                className="relative rounded-md border border-stone-700/80 bg-[#18181C] shadow-inner overflow-hidden select-none"
+                className="relative w-full max-w-[320px] mx-auto rounded-md border border-stone-700/80 bg-[#18181C] shadow-inner overflow-hidden select-none"
             style={{
-              width: "320px",
-              height: `${Math.round((surfaceHeightMm / (surfaceWidthMm || 1)) * 320)}px`,
+              aspectRatio: `${surfaceWidthMm || 364} / ${surfaceHeightMm || 685}`,
               maxHeight: "560px",
             }}
             onClick={(e) => {
@@ -892,6 +881,14 @@ export function EditorCanvas({
             }}
           >
             {/* Subtle Matte Powder-Coat Texture Background */}
+            {isFileDragOver && (
+              <div className="absolute inset-0 z-40 flex items-center justify-center rounded-md border-2 border-dashed border-[#B18D60] bg-[#FAF7F2]/85 backdrop-blur-[1px] pointer-events-none">
+                <span className="rounded-full bg-[#414D43] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md">
+                  Drop JPG, PNG, or WebP here
+                </span>
+              </div>
+            )}
+
             <div
               data-board-bg="true"
               className="absolute inset-0 bg-gradient-to-b from-[#202026] via-[#18181C] to-[#131317]"
@@ -914,19 +911,7 @@ export function EditorCanvas({
               </span>
             </div>
 
-            {/* Protected Branding Exclusion Zone Guide */}
-            {branding.enabled && (
-              <div
-                data-testid="protected-branding-zone"
-                className="absolute border border-dashed border-red-500/40 pointer-events-none rounded"
-                style={{
-                  left: `${brandingBox.x * 100}%`,
-                  top: `${brandingBox.y * 100}%`,
-                  width: `${brandingBox.width * 100}%`,
-                  height: `${brandingBox.height * 100}%`,
-                }}
-              />
-            )}
+            {/* Red dotted branding exclusion box removed */}
 
             {/* Duplicate lower logo removed — single fixed CALVIN logo lives in the upper header band */}
 
@@ -1266,6 +1251,9 @@ export function EditorCanvas({
           </div>
         </div>
 
+          </div>
+
+          <aside className="w-full min-w-0 xl:max-h-[640px] xl:overflow-y-auto">
         {/* Selected Layer Properties Inspector */}
         {selectedLayer ? (
           <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs space-y-4 animate-in fade-in-50">
@@ -1579,6 +1567,8 @@ export function EditorCanvas({
             </p>
           </div>
         )}
+          </aside>
+        </div>
       </div>
     </div>
   );
