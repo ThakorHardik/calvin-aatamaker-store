@@ -121,7 +121,6 @@ type Banner = {
   design?: BannerSlideDesign | null;
 };
 
-const DEFAULT_BANNER_FALLBACK_IMAGE = "/images/compact-atta-chakki.jpeg";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -209,6 +208,11 @@ function getSafeHref(value: string | null | undefined): string {
   return "/products";
 }
 
+function isLegacyDefaultHeroImage(value: string): boolean {
+  const path = value.split("?")[0].split("#")[0].toLowerCase();
+  return path.endsWith("/images/compact-atta-chakki.jpeg") ||
+    path.endsWith("/images/hero-lifestyle-kitchen.jpeg");
+}
 function isAvailableNow(banner: Banner, now: number): boolean {
   if (banner.starts_at) {
     const starts = new Date(banner.starts_at).getTime();
@@ -222,6 +226,86 @@ function isAvailableNow(banner: Banner, now: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Responsive carousel media (images and videos)
+// ---------------------------------------------------------------------------
+type BannerMediaProps = {
+  src: string;
+  mobileSrc?: string;
+  mediaType: "image" | "video";
+  alt: string;
+  fit?: "cover" | "contain";
+  focalPoint?: "center" | "top" | "bottom" | "left" | "right";
+  mobileFit?: "cover" | "contain";
+  mobileFocalPoint?: "center" | "top" | "bottom" | "left" | "right";
+  onError?: () => void;
+};
+
+function BannerMedia({
+  src,
+  mobileSrc,
+  mediaType,
+  alt,
+  fit = "cover",
+  focalPoint = "center",
+  mobileFit = fit,
+  mobileFocalPoint = focalPoint,
+  onError,
+}: BannerMediaProps) {
+  const hasMobileOverride = Boolean(mobileSrc && mobileSrc !== src);
+
+  return (
+    <div className="absolute inset-0 h-full w-full overflow-hidden">
+      {mediaType === "video" ? (
+        <>
+          <video
+            src={src}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-label={alt}
+            className={"h-full w-full " + (hasMobileOverride ? "hidden md:block" : "block")}
+            style={{ objectFit: fit, objectPosition: focalPoint }}
+            onError={onError}
+          />
+          {hasMobileOverride && (
+            <Image
+              src={mobileSrc as string}
+              alt={alt}
+              fill
+              priority
+              unoptimized
+              sizes="100vw"
+              className="md:hidden"
+              style={{ objectFit: mobileFit, objectPosition: mobileFocalPoint }}
+              onError={onError}
+            />
+          )}
+        </>
+      ) : (
+        <picture className="absolute inset-0 block h-full w-full">
+          {hasMobileOverride && (
+            <source media="(max-width: 767px)" srcSet={mobileSrc} />
+          )}
+          <Image
+            src={src}
+            alt={alt}
+            fill
+            priority
+            unoptimized
+            sizes="100vw"
+            className="h-full w-full"
+            style={{ objectFit: fit, objectPosition: focalPoint }}
+            onError={onError}
+          />
+        </picture>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // HomepageHero Component
 // ---------------------------------------------------------------------------
 export default function HomepageHero({
@@ -232,6 +316,7 @@ export default function HomepageHero({
   const [banners, setBanners] = useState<Banner[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [mediaFailed, setMediaFailed] = useState(false);
+  const [bannersLoaded, setBannersLoaded] = useState(false);
 
   // Parse studio content with robust fallbacks: default to original banner carousel if not explicitly configured as studio
   const heroConfig = useMemo<HeroStudioContent>(() => {
@@ -349,7 +434,7 @@ export default function HomepageHero({
         ...((c.ctaGroup as object) || {}),
       },
       image: {
-        desktopUrl: DEFAULT_BANNER_FALLBACK_IMAGE,
+        desktopUrl: "",
         mobileUrl: "",
         altText: "CALVIN Domestic Flour Mill in modern Indian kitchen",
         focalPoint: "center",
@@ -407,6 +492,8 @@ export default function HomepageHero({
       setMediaFailed(false);
     } catch {
       setBanners([]);
+    } finally {
+      setBannersLoaded(true);
     }
   }, []);
 
@@ -469,6 +556,19 @@ export default function HomepageHero({
     }
   }, [heroConfig.maxWidth]);
 
+  // Avoid flashing the Studio hero while CMS carousel data is loading.
+  if (heroConfig.mode !== "studio" && !bannersLoaded) {
+    return (
+      <section
+        className={styles.hero + " " + heightClass}
+        style={{ backgroundColor: "#fdfbf7" }}
+        aria-label="Promotional banners loading"
+      />
+    );
+  }
+  if (heroConfig.mode !== "studio" && bannersLoaded && banners.length === 0) {
+    return null;
+  }
   // -------------------------------------------------------------------------
   // RENDER: Pure Database Banner Carousel (Legacy / Opt-in Carousel Mode)
   // -------------------------------------------------------------------------
@@ -476,14 +576,24 @@ export default function HomepageHero({
     const activeBanner = banners[activeIndex];
     const design = activeBanner.design;
 
-    const mediaSrc =
-      design?.image?.desktopUrl?.trim()
-        ? design.image.desktopUrl.startsWith("http") || design.image.desktopUrl.startsWith("/")
-          ? design.image.desktopUrl
-          : getMediaUrl(design.image.desktopUrl)
-        : mediaFailed || !activeBanner.media_path
-        ? DEFAULT_BANNER_FALLBACK_IMAGE
-        : getMediaUrl(activeBanner.media_path);
+    const rawDesktopOverride = design?.image?.desktopUrl?.trim() || "";
+    const desktopOverride = isLegacyDefaultHeroImage(rawDesktopOverride) ? "" : rawDesktopOverride;
+    const mobileOverride = design?.image?.mobileUrl?.trim() || "";
+    const desktopSrc = desktopOverride
+      ? (desktopOverride.startsWith("http") || desktopOverride.startsWith("/")
+          ? desktopOverride
+          : getMediaUrl(desktopOverride))
+      : getMediaUrl(activeBanner.media_path);
+    const mobileSrc = mobileOverride
+      ? (mobileOverride.startsWith("http") || mobileOverride.startsWith("/")
+          ? mobileOverride
+          : getMediaUrl(mobileOverride))
+      : desktopSrc;
+    const isVideoMedia =
+      activeBanner.media_type === "video" &&
+      (!desktopOverride ||
+        desktopOverride === activeBanner.media_path ||
+        /\.(mp4|webm)(?:$|[?#])/i.test(desktopOverride));
 
     const destination = getSafeHref(design?.ctaGroup?.primaryUrl || activeBanner.button_href);
     const secondaryDestination = getSafeHref(design?.ctaGroup?.secondaryUrl || "/#why-calvin");
@@ -557,20 +667,23 @@ export default function HomepageHero({
           {/* Overlay Background if Full Overlay */}
           {isOverlay ? (
             <>
-              <div className="absolute inset-0 z-0 overflow-hidden">
-                <Image
-                  src={mediaSrc}
-                  alt={design.image.altText || activeBanner.alt_text || activeBanner.title}
-                  fill
-                  priority
-                  unoptimized={true}
-                  className="w-full h-full"
-                  style={{
-                    objectFit: design.image.imageFit || "cover",
-                    objectPosition: design.image.focalPoint || "center",
-                  }}
-                  onError={() => setMediaFailed(true)}
-                />
+              <div
+                className="absolute inset-0 z-0 overflow-hidden"
+                style={{ backgroundColor: design.backgroundColor || "#fdfbf7" }}
+              >
+                {!mediaFailed && (
+                  <BannerMedia
+                    src={desktopSrc}
+                    mobileSrc={mobileSrc}
+                    mediaType={isVideoMedia ? "video" : "image"}
+                    alt={design.image.altText || activeBanner.alt_text || activeBanner.title}
+                    fit={design.image.imageFit || "cover"}
+                    focalPoint={design.image.focalPoint || "center"}
+                    mobileFit={design.image.mobileImageFit || design.image.imageFit || "cover"}
+                    mobileFocalPoint={design.image.mobileFocalPoint || design.image.focalPoint || "center"}
+                    onError={() => setMediaFailed(true)}
+                  />
+                )}
               </div>
               {overlayStyle && (
                 <div
@@ -619,13 +732,7 @@ export default function HomepageHero({
                       </span>
                     </div>
                   )}
-
-                  <div className={styles.brandTitleLockup}>
-                    <span className={styles.brandCalvin}>CALVIN</span>
-                    <span className={styles.brandSub}>Aatamaker</span>
-                  </div>
-
-                  {design.heading?.isVisible && (
+{design.heading?.isVisible && (
                     <div style={computeGlassStyle(design.heading.glass)}>
                       <h1
                         className={`font-display font-bold leading-tight ${headingFontSize}`}
@@ -751,13 +858,7 @@ export default function HomepageHero({
                       </span>
                     </div>
                   )}
-
-                  <div className={styles.brandTitleLockup}>
-                    <span className={styles.brandCalvin}>CALVIN</span>
-                    <span className={styles.brandSub}>Aatamaker</span>
-                  </div>
-
-                  {design.heading?.isVisible && (
+{design.heading?.isVisible && (
                     <div style={computeGlassStyle(design.heading.glass)}>
                       <h1
                         className={`font-display font-bold leading-tight ${headingFontSize}`}
@@ -871,23 +972,22 @@ export default function HomepageHero({
                     />
                   )}
                   <div
-                    className={`relative w-full max-w-[500px] h-72 sm:h-96 drop-shadow-md ${
-                      design.image?.floatingAnimation ? styles.heroFloating : ""
-                    }`}
+                    className={"relative w-full max-w-[500px] h-72 sm:h-96 drop-shadow-md " + (design.image?.floatingAnimation ? styles.heroFloating : "")}
+                    style={{ backgroundColor: design.backgroundColor || "#fdfbf7" }}
                   >
-                    <Image
-                      src={mediaSrc}
-                      alt={design.image?.altText || activeBanner.alt_text || activeBanner.title}
-                      fill
-                      priority
-                      unoptimized={true}
-                      className="w-full h-full"
-                      style={{
-                        objectFit: design.image?.imageFit || "contain",
-                        objectPosition: design.image?.focalPoint || "center",
-                      }}
-                      onError={() => setMediaFailed(true)}
-                    />
+                    {!mediaFailed && (
+                      <BannerMedia
+                        src={desktopSrc}
+                        mobileSrc={mobileSrc}
+                        mediaType={isVideoMedia ? "video" : "image"}
+                        alt={design.image?.altText || activeBanner.alt_text || activeBanner.title}
+                        fit={design.image?.imageFit || "contain"}
+                        focalPoint={design.image?.focalPoint || "center"}
+                        mobileFit={design.image?.mobileImageFit || design.image?.imageFit || "contain"}
+                        mobileFocalPoint={design.image?.mobileFocalPoint || design.image?.focalPoint || "center"}
+                        onError={() => setMediaFailed(true)}
+                      />
+                    )}
                   </div>
                 </div>
               </div>
@@ -940,15 +1040,19 @@ export default function HomepageHero({
     return (
       <section className={`${styles.hero} ${heightClass}`} aria-label="Featured Promotions">
         <div className={styles.mediaLayer}>
-          <Image
-            src={mediaSrc}
-            alt={activeBanner.alt_text || activeBanner.title}
-            fill
-            priority
-            unoptimized={true}
-            className={styles.media}
-            onError={() => setMediaFailed(true)}
-          />
+          {!mediaFailed && (
+            <BannerMedia
+              src={desktopSrc}
+              mobileSrc={mobileSrc}
+              mediaType={isVideoMedia ? "video" : "image"}
+              alt={activeBanner.alt_text || activeBanner.title}
+              fit="cover"
+              focalPoint="right"
+              mobileFit="cover"
+              mobileFocalPoint="center"
+              onError={() => setMediaFailed(true)}
+            />
+          )}
         </div>
 
         <div className={styles.imageOverlay} aria-hidden="true" />
@@ -960,13 +1064,7 @@ export default function HomepageHero({
               <span className={styles.eyebrowText}>FRESHNESS • CONVENIENCE • HEALTH</span>
               <span className={styles.eyebrowLine} />
             </div>
-
-            <div className={styles.brandTitleLockup}>
-              <span className={styles.brandCalvin}>CALVIN</span>
-              <span className={styles.brandSub}>Aatamaker</span>
-            </div>
-
-            <h1 className={styles.headline}>{activeBanner.title}</h1>
+<h1 className={styles.headline}>{activeBanner.title}</h1>
 
             {activeBanner.subtitle && (
               <p className={styles.description}>{activeBanner.subtitle}</p>
@@ -1029,7 +1127,6 @@ export default function HomepageHero({
   const {
     layout,
     badge,
-    brandLockup,
     headline,
     subtitle,
     ctaGroup,
@@ -1039,7 +1136,6 @@ export default function HomepageHero({
 
   // Compute individual glass styles
   const badgeGlassStyle = computeGlassStyle(badge?.glass);
-  const brandGlassStyle = computeGlassStyle(brandLockup?.glass);
   const headlineGlassStyle = computeGlassStyle(headline?.glass);
   const subtitleGlassStyle = computeGlassStyle(subtitle?.glass);
   const ctaGlassStyle = computeGlassStyle(ctaGroup?.glass);
@@ -1066,7 +1162,8 @@ export default function HomepageHero({
   };
 
   // Image source resolution
-  const resolvedDesktopImage = image?.desktopUrl?.trim() || DEFAULT_BANNER_FALLBACK_IMAGE;
+  const configuredDesktopImage = image?.desktopUrl?.trim() || "";
+  const resolvedDesktopImage = isLegacyDefaultHeroImage(configuredDesktopImage) ? "" : configuredDesktopImage;
   const resolvedMobileImage = image?.mobileUrl?.trim() || resolvedDesktopImage;
 
   // Background scrim gradient overlay choice depending on layout
@@ -1150,32 +1247,6 @@ export default function HomepageHero({
                 </div>
               </div>
             )}
-
-            {/* Element 2: Brand Lockup Container */}
-            {brandLockup?.isVisible !== false && (
-              <div
-                className={`transition-transform duration-300 ${
-                  isCentered ? "mx-auto" : ""
-                }`}
-                style={brandGlassStyle}
-              >
-                <div className="flex items-baseline gap-2">
-                  <span
-                    className="font-serif text-2xl sm:text-3xl font-extrabold tracking-tight"
-                    style={{ color: brandLockup?.color || "#141211" }}
-                  >
-                    {brandLockup?.title || "CALVIN"}
-                  </span>
-                  <span
-                    className="font-sans text-xs sm:text-sm font-semibold tracking-widest uppercase"
-                    style={{ color: brandLockup?.accentColor || "#bd2031" }}
-                  >
-                    {brandLockup?.subtitle || "Aatamaker"}
-                  </span>
-                </div>
-              </div>
-            )}
-
             {/* Element 3: Main Headline Container */}
             {headline?.isVisible !== false && (headline?.line1 || headline?.line2) && (
               <div
@@ -1327,9 +1398,10 @@ export default function HomepageHero({
                 image?.floatingAnimation !== false ? styles.heroFloating : ""
               }`}
             >
-              {image?.mobileUrl ? (
+              {resolvedDesktopImage ? (
+                image?.mobileUrl ? (
                 <>
-                  <div className="hidden sm:block absolute inset-0">
+                  <div className="hidden md:block absolute inset-0">
                     <Image
                       src={resolvedDesktopImage}
                       alt={image?.altText || "CALVIN Domestic Flour Mill"}
@@ -1353,7 +1425,7 @@ export default function HomepageHero({
                       }}
                     />
                   </div>
-                  <div className="block sm:hidden absolute inset-0">
+                  <div className="block md:hidden absolute inset-0">
                     <Image
                       src={resolvedMobileImage}
                       alt={image?.altText || "CALVIN Domestic Flour Mill"}
@@ -1403,6 +1475,9 @@ export default function HomepageHero({
                     }}
                   />
                 </div>
+                )
+              ) : (
+                <div className="absolute inset-0 bg-[#f8f5ee]" aria-hidden="true" />
               )}
             </div>
           </div>

@@ -891,7 +891,7 @@ export default function AdminHomepageCMSPage() {
 
       if (!copy.image || typeof copy.image !== "object") {
         copy.image = {
-          desktopUrl: "/images/hero-lifestyle-kitchen.jpeg",
+          desktopUrl: "",
           mobileUrl: "",
           altText: "CALVIN Domestic Flour Mill in modern Indian kitchen",
           focalPoint: "center",

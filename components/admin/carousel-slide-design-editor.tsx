@@ -1484,10 +1484,10 @@ export default function CarouselSlideDesignEditor({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2 p-4 rounded-2xl border border-stone-200 bg-stone-50">
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Desktop Image Fit (Crucial)
+                    Banner Media Fit (Images & Video)
                   </label>
                   <p className="text-[11px] text-stone-500">
-                    Use &ldquo;Contain&rdquo; to preserve the full machine uncropped, or &ldquo;Cover&rdquo; to fill the slide space.
+                    Applies to uploaded images and videos on desktop and mobile. &ldquo;Contain&rdquo; shows the full media; &ldquo;Cover&rdquo; fills the banner and crops edges when needed.
                   </p>
                   <div className="grid grid-cols-2 gap-2 mt-2">
                     <button

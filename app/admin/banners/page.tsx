@@ -178,7 +178,7 @@ const DEFAULT_HERO_STUDIO_CONTENT: Record<string, unknown> = {
     },
   },
   image: {
-    desktopUrl: "/images/compact-atta-chakki.jpeg",
+    desktopUrl: "",
     mobileUrl: "",
     altText: "CALVIN Domestic Flour Mill in modern Indian kitchen",
     focalPoint: "center",
@@ -638,8 +638,15 @@ export default function BannerManagerPage() {
       setMessage("Choose a JPG, PNG, WebP, AVIF, MP4 or WebM file.");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setMessage("Banner files must be 10 MB or smaller on this form.");
+    const maxFileSize = file.type.startsWith("video/")
+      ? 30 * 1024 * 1024
+      : 10 * 1024 * 1024;
+    if (file.size > maxFileSize) {
+      setMessage(
+        file.type.startsWith("video/")
+          ? "Video files must be 30 MB or smaller."
+          : "Image files must be 10 MB or smaller."
+      );
       return;
     }
     setMediaFile(file);
@@ -1024,7 +1031,7 @@ export default function BannerManagerPage() {
                             : "Drag an image or video here"}
                     </span>
                     <span className="mt-1 text-xs text-stone-500">
-                      Or browse · JPG, PNG, WebP, AVIF, MP4, WebM · 10 MB max
+                      Or browse · Images up to 10 MB · videos up to 30 MB (MP4/WebM)
                     </span>
                     <input
                       type="file"

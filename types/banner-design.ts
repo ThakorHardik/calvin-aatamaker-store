@@ -145,6 +145,7 @@ export function getDefaultSlideDesign(banner: {
   button_label?: string | null;
   button_href?: string | null;
   media_path?: string | null;
+  media_type?: string | null;
   alt_text?: string | null;
 }): BannerSlideDesign {
   return {
@@ -257,7 +258,7 @@ export function getDefaultSlideDesign(banner: {
     },
 
     image: {
-      desktopUrl: banner.media_path || "",
+      desktopUrl: banner.media_type === "video" ? "" : (banner.media_path || ""),
       mobileUrl: "",
       altText: banner.alt_text || banner.title || "CALVIN Promotional Slide",
       imageFit: "cover",

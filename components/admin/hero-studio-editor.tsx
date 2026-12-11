@@ -159,7 +159,7 @@ export default function HeroStudioEditor({
   const previewImageSrc =
     heroPreviewMode === "mobile" && heroImage.mobileUrl
       ? String(heroImage.mobileUrl)
-      : String(heroImage.desktopUrl || "/images/compact-atta-chakki.jpeg");
+      : String(heroImage.desktopUrl || "");
 
   return (
     <div className="space-y-6">
@@ -932,7 +932,7 @@ export default function HeroStudioEditor({
           <div className="space-y-4">
             <ImageFieldWithUpload
               label="Primary Desktop Appliance Image"
-              value={strVal(heroImage.desktopUrl, "/images/compact-atta-chakki.jpeg")}
+              value={strVal(heroImage.desktopUrl)}
               onChange={(url) => updateImage({ desktopUrl: url })}
               altValue={strVal(heroImage.altText, "CALVIN Domestic Flour Mill in modern Indian kitchen")}
               onAltChange={(alt) => updateImage({ altText: alt })}
@@ -947,7 +947,7 @@ export default function HeroStudioEditor({
               value={strVal(heroImage.mobileUrl)}
               onChange={(url) => updateImage({ mobileUrl: url })}
               presets={[
-                { label: "Same as Desktop", url: strVal(heroImage.desktopUrl, "/images/compact-atta-chakki.jpeg") },
+                { label: "Same as Desktop", url: strVal(heroImage.desktopUrl) },
               ]}
             />
 
