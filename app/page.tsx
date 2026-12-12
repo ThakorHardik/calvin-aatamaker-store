@@ -356,21 +356,12 @@ export default async function HomePage() {
             );
           }
           case "standard_features": {
-            const featuredSec = activeSections.find((s) => s.key === "featured_products");
-            const exploreConfig = (featuredSec?.content?.explore_models ||
-              section.content?.explore_models ||
-              null) as ExploreModelsConfig | null;
             return (
-              <div key="standard_features">
-                <HomepageStandardFeatures
-                  products={products}
-                  content={section.content}
-                />
-                <HomepageExploreModels
-                  products={products}
-                  config={exploreConfig}
-                />
-              </div>
+              <HomepageStandardFeatures
+                key="standard_features"
+                products={products}
+                content={section.content}
+              />
             );
           }
 
