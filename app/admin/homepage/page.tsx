@@ -31,6 +31,7 @@ import HeroStudioEditor from "@/components/admin/hero-studio-editor";
 import { CategoryCollectionsEditor } from "@/components/admin/category-collections-editor";
 import type { CategoryCollectionConfigItem } from "@/components/storefront/homepage-category-collections";
 import { strVal, ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
+import ExploreModelsEditor from "@/components/admin/explore-models-editor";
 
 export type SectionType =
   | "announcement_bar"
@@ -39,6 +40,7 @@ export type SectionType =
   | "category_showcase"
   | "featured_products"
   | "standard_features"
+  | "explore_models"
   | "brand_intro"
   | "why_calvin"
   | "how_it_works"
@@ -231,6 +233,23 @@ const INITIAL_HOMEPAGE_SECTIONS: HomepageSection[] = [
         { id: "sf-5", title: "Child Lock", desc: "Safe For Family", icon: "Lock", isEnabled: true },
         { id: "sf-6", title: "Cleaning Brush", desc: "Easy Maintenance", icon: "Brush", isEnabled: true },
       ],
+    },
+  },
+  {
+    id: "sec-explore-models",
+    key: "explore_models",
+    title: "Explore Our Models",
+    category: "Catalogue",
+    description: "Horizontal product showcase across Regular, Vacuum, and AI Automated Flour Mills with custom ordering.",
+    isEnabled: true,
+    sortOrder: 6.5,
+    content: {
+      heading: "EXPLORE OUR MODELS",
+      description: "Discover the perfect flour mill for your home.",
+      enabledCategorySlugs: ["regular-flour-mill", "vaccume-flour-mill", "ai-automated-flour-mill"],
+      categoryOrder: ["regular-flour-mill", "vaccume-flour-mill", "ai-automated-flour-mill"],
+      excludedProductIds: [],
+      productOrder: [],
     },
   },
   {
@@ -3631,6 +3650,16 @@ export default function AdminHomepageCMSPage() {
             )}
 
             {/* Standard Features (Central Machine & Surrounding 6 Highlights) */}
+            {editingSection.key === "explore_models" && (
+              <ExploreModelsEditor
+                content={editingSection.content || {}}
+                onChange={(nextContent) =>
+                  setEditingSection({ ...editingSection, content: nextContent })
+                }
+                dbProducts={dbProducts}
+                dbCategories={dbCategories}
+              />
+            )}
             {editingSection.key === "standard_features" && (
               <div className="space-y-6">
                 <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">

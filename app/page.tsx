@@ -8,7 +8,7 @@ import HomepageCategoryShowcase, {
 } from "@/components/homepage-category-showcase";
 import HomepageEmiShowcase from "@/components/homepage-emi-showcase";
 import HomepageTrustStrip from "@/components/homepage-trust-strip";
-import { HomepageCategoryCollections, type CategoryCollectionConfigItem } from "@/components/storefront/homepage-category-collections";
+import HomepageExploreModels, { type ExploreModelsConfig } from "@/components/storefront/homepage-explore-models";
 import HomepageProductCollection, {
   type RealProduct,
   type RealCategory,
@@ -78,6 +78,7 @@ const DEFAULT_SECTION_ORDER: SectionConfigItem[] = [
   { key: "category_showcase", isEnabled: true, sortOrder: 3 },
   { key: "featured_products", isEnabled: true, sortOrder: 4 },
   { key: "standard_features", isEnabled: true, sortOrder: 5 },
+  { key: "explore_models", isEnabled: true, sortOrder: 5.5 },
   { key: "brand_intro", isEnabled: true, sortOrder: 6 },
   { key: "why_calvin", isEnabled: true, sortOrder: 7 },
   { key: "how_it_works", isEnabled: true, sortOrder: 8 },
@@ -344,21 +345,30 @@ export default async function HomePage() {
               />
             );
 
+          case "explore_models": {
+            const exploreConfig = (section.content || {}) as ExploreModelsConfig;
+            return (
+              <HomepageExploreModels
+                key="explore_models"
+                products={products}
+                config={{ ...exploreConfig, enabled: section.isEnabled !== false && exploreConfig.enabled !== false }}
+              />
+            );
+          }
           case "standard_features": {
             const featuredSec = activeSections.find((s) => s.key === "featured_products");
-            const catConfigs = Array.isArray(featuredSec?.content?.category_collections)
-              ? (featuredSec.content.category_collections as CategoryCollectionConfigItem[])
-              : undefined;
+            const exploreConfig = (featuredSec?.content?.explore_models ||
+              section.content?.explore_models ||
+              null) as ExploreModelsConfig | null;
             return (
               <div key="standard_features">
                 <HomepageStandardFeatures
                   products={products}
                   content={section.content}
                 />
-                <HomepageCategoryCollections
-                  categories={categories}
+                <HomepageExploreModels
                   products={products}
-                  configs={catConfigs}
+                  config={exploreConfig}
                 />
               </div>
             );
