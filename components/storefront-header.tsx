@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Headphones,
   Menu,
@@ -43,7 +43,24 @@ export default function StorefrontHeader({
   const pathname = usePathname();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerTop, setDrawerTop] = useState(76);
+  const headerRef = useRef<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const updateDrawerTop = () => {
+      if (headerRef.current) {
+        setDrawerTop(Math.max(0, Math.round(headerRef.current.getBoundingClientRect().bottom)));
+      }
+    };
+    updateDrawerTop();
+    window.addEventListener("resize", updateDrawerTop);
+    window.addEventListener("scroll", updateDrawerTop, { passive: true });
+    return () => {
+      window.removeEventListener("resize", updateDrawerTop);
+      window.removeEventListener("scroll", updateDrawerTop);
+    };
+  }, [mobileMenuOpen, searchOpen]);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; imageUrl: string | null }>>([]);
@@ -380,7 +397,7 @@ export default function StorefrontHeader({
       {/* ------------------------------------------------------------------
           2. SITE HEADER (Ivory Glass Navbar with Inline Search & Actions)
          ------------------------------------------------------------------ */}
-      <header className="sticky top-0 z-40 w-full border-b border-[#EEEEEE] bg-white shadow-xs">
+      <header ref={headerRef} className="sticky top-0 z-40 w-full border-b border-[#EEEEEE] bg-white shadow-xs">
         {/* TOP ROW: Brand, Wide Search, Support (80-90px desktop) */}
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8 min-h-[76px] lg:min-h-[86px]">
           {/* Left: Larger CALVIN Logo */}
@@ -520,10 +537,10 @@ export default function StorefrontHeader({
 
         {/* SECOND ROW: Red Navigation Bar + Account & Cart (Desktop) */}
         <div className="hidden lg:block bg-[#C82026] text-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8 h-12">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-3 lg:px-4 xl:px-8 h-12">
             <nav
               id="storefront-main-navigation"
-              className="flex items-center gap-7"
+              className="flex items-center gap-2 lg:gap-3 xl:gap-7 text-[11px] xl:text-xs"
               aria-label="Main navigation"
             >
               <Link
@@ -644,7 +661,7 @@ export default function StorefrontHeader({
             </nav>
 
             {/* Right: Account & Cart */}
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2.5 xl:gap-4 shrink-0">
               <Link
                 href={isAuthenticated ? "/account" : "/login"}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-white/80 transition-colors"
@@ -686,7 +703,10 @@ export default function StorefrontHeader({
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-[76px] bottom-0 z-50 overflow-y-auto bg-white border-t border-[#EEEEEE] px-4 py-5">
+        <div
+          style={{ top: `${drawerTop}px` }}
+          className="lg:hidden fixed inset-x-0 bottom-0 z-50 overflow-y-auto bg-white border-t border-[#EEEEEE] px-4 py-5"
+        >
           <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
             <Link
               href="/"

@@ -12,7 +12,8 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   width: 100%;
   max-width: 100%;
   margin: 0;
@@ -102,18 +103,58 @@
   );
 }
 
-@media (max-width: 768px) {
-  .heroSection,
+@media (max-width: 1439px) {
+  .hero,
   .heightCompact,
   .heightDefault,
   .heightTall,
   .heightScreen {
-    min-height: clamp(180px, 45vw, 360px);
+    min-height: 0;
+    height: auto;
+  }
+
+  .mediaLayer {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
   }
 
   .heroMedia {
-    object-fit: contain;
-    object-position: center center;
+    position: relative;
+    width: 100%;
+    height: auto !important;
+    object-fit: contain !important;
+    object-position: center center !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero,
+  .heightCompact,
+  .heightDefault,
+  .heightTall,
+  .heightScreen {
+    min-height: clamp(200px, 52vw, 380px);
+  }
+
+  .heroContainer {
+    padding: 20px 16px;
+  }
+
+  .hero {
+    flex-direction: column;
+  }
+
+  .controls {
+    position: relative;
+    bottom: auto;
+    right: auto;
+    width: 100%;
+    justify-content: center;
+    padding: 10px 16px;
+    background: #fdfbf7;
+    border-top: 1px solid #eae3d8;
   }
 
   .imageOverlay,
@@ -253,13 +294,16 @@
 
 /* Carousel Controls */
 .controls {
-  position: absolute;
-  bottom: 24px;
-  right: clamp(20px, 4.5vw, 56px);
+  position: relative;
   z-index: 10;
   display: flex;
+  width: 100%;
   align-items: center;
+  justify-content: center;
   gap: 16px;
+  padding: 10px 16px;
+  background: #fdfbf7;
+  border-top: 1px solid #eae3d8;
 }
 
 .pagination {

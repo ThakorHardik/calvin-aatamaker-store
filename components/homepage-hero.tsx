@@ -286,19 +286,15 @@ function BannerMedia({
           )}
         </>
       ) : (
-        <picture className="absolute inset-0 block h-full w-full">
+        <picture className="block w-full h-auto">
           {hasMobileOverride && (
             <source media="(max-width: 767px)" srcSet={mobileSrc} />
           )}
-          <Image
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
             src={src}
             alt={alt}
-            fill
-            priority
-            unoptimized
-            sizes="100vw"
-            className="h-full w-full"
-            style={{ objectFit: fit, objectPosition: focalPoint }}
+            className="block w-full h-auto max-w-full"
             onError={onError}
           />
         </picture>
