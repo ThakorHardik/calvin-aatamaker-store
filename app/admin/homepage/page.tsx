@@ -28,6 +28,8 @@ import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { AdminToast } from "@/components/admin/admin-toast";
 import HeroStudioEditor from "@/components/admin/hero-studio-editor";
+import { CategoryCollectionsEditor } from "@/components/admin/category-collections-editor";
+import type { CategoryCollectionConfigItem } from "@/components/storefront/homepage-category-collections";
 import { strVal, ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
 
 export type SectionType =
@@ -1793,6 +1795,17 @@ export default function AdminHomepageCMSPage() {
             {/* 5. Featured Products / Best Sellers */}
             {editingSection.key === "featured_products" && (
               <div className="space-y-4">
+                <CategoryCollectionsEditor
+                  categories={dbCategories}
+                  value={
+                    Array.isArray(editingContent.category_collections)
+                      ? (editingContent.category_collections as CategoryCollectionConfigItem[])
+                      : []
+                  }
+                  onChange={(next) =>
+                    setEditingContent((prev) => ({ ...prev, category_collections: next }))
+                  }
+                />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">

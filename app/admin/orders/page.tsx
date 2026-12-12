@@ -572,7 +572,7 @@ export default function AdminOrdersPage() {
                           {orderType === "Customized" ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 border border-amber-200">
                               <Sparkles size={11} className="text-amber-600" />
-                              Customized
+                              Customized Order
                             </span>
                           ) : orderType === "Mixed" ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-900 border border-purple-200">

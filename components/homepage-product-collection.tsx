@@ -199,11 +199,11 @@ export default function HomepageProductCollection({
         </div>
 
         {/* Best Sellers Unified 4-Column Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 items-stretch">
           {/* --------------------------------------------------------------
               1. EDITORIAL TAGLINE FEATURE CARD (Column 1, Row 1)
              -------------------------------------------------------------- */}
-          <div className="col-span-2 lg:col-span-1 relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EEEEEE] bg-white p-6 sm:p-7 shadow-xs">
+          <div className="col-span-1 sm:col-span-2 lg:col-span-1 relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EEEEEE] bg-white p-5 sm:p-7 shadow-xs">
             <div className="absolute inset-x-0 top-0 h-1.5 bg-[#C82026]" aria-hidden="true" />
             <div>
               <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#C82026]">
@@ -250,10 +250,10 @@ export default function HomepageProductCollection({
                   key={product.id}
                   onMouseEnter={() => setHoveredId(product.id)}
                   onMouseLeave={() => setHoveredId((prev) => (prev === product.id ? null : prev))}
-                  className="group relative flex flex-col justify-between rounded-3xl border border-[#EAE3D8] bg-white p-5 shadow-xs transition-all duration-300 hover:border-[#D9B88F] hover:shadow-lg"
+                  className="group relative flex flex-col justify-between rounded-3xl border border-[#EAE3D8] bg-white p-4 sm:p-5 shadow-xs transition-all duration-300 hover:border-[#D9B88F] hover:shadow-lg min-w-0"
                 >
                   {/* Top Badge: Best Seller */}
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="rounded-full bg-[#BD2031] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-2xs">
                       Best Seller
                     </span>
@@ -302,7 +302,7 @@ export default function HomepageProductCollection({
                     )}
 
                     {/* Pricing with Discount */}
-                    <div className="mt-2 flex items-baseline gap-2.5">
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                       <span className="text-lg font-bold text-[#141211]">
                         {formatINR(product.price)}
                       </span>
@@ -331,7 +331,7 @@ export default function HomepageProductCollection({
                       <button
                         type="button"
                         onClick={() => addToCart(product)}
-                        className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#BD2031] py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#991B2B]"
+                        className="flex-1 min-w-0 flex items-center justify-center gap-2 rounded-xl bg-[#BD2031] px-3 py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#991B2B]"
                       >
                         <ShoppingBag size={14} />
                         <span>Add to Cart</span>

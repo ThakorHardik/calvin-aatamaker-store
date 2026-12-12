@@ -1,5 +1,7 @@
 "use client";
 
+import { ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -637,6 +639,23 @@ export function ProductPageStudioDialog({
                             </div>
                           </div>
 
+                          <div className="space-y-1.5">
+                            <ImageFieldWithUpload
+                              label="Background Image (Optional)"
+                              value={hl.backgroundImage || ""}
+                              onChange={(val: string) => updateHighlight(idx, { backgroundImage: val })}
+                            />
+                            {hl.backgroundImage && (
+                              <button
+                                type="button"
+                                onClick={() => updateHighlight(idx, { backgroundImage: "" })}
+                                className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                              >
+                                Remove Background Image
+                              </button>
+                            )}
+                          </div>
+
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                               <label className="block text-[11px] font-semibold text-stone-600 mb-1">
@@ -659,6 +678,7 @@ export function ProductPageStudioDialog({
                                 onChange={(e) => updateHighlight(idx, { iconName: e.target.value })}
                                 className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus:border-red-600 focus:outline-hidden"
                               >
+                                <option value="none">None (No Icon)</option>
                                 <option value="Disc">Disc (Stone Chakki)</option>
                                 <option value="Zap">Zap (Copper Motor)</option>
                                 <option value="ShieldCheck">ShieldCheck (Safety Sensor)</option>

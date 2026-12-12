@@ -103,6 +103,19 @@
 }
 
 @media (max-width: 768px) {
+  .heroSection,
+  .heightCompact,
+  .heightDefault,
+  .heightTall,
+  .heightScreen {
+    min-height: clamp(180px, 45vw, 360px);
+  }
+
+  .heroMedia {
+    object-fit: contain;
+    object-position: center center;
+  }
+
   .imageOverlay,
   .imageOverlayReverse,
   .imageOverlayCentered {

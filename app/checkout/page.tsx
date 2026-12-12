@@ -340,6 +340,24 @@ export default function CheckoutPage() {
           <p className="mt-2 text-sm text-stone-500">
             Enter your delivery information to place your order with CALVIN AATAMAKER.
           </p>
+
+          {/* 3-Step Checkout Progress Indicator */}
+          <div className="mt-5 flex flex-wrap items-center gap-2 sm:gap-3 rounded-xl border border-[#EEEEEE] bg-[#FFF8F7] px-4 py-3 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-[#C82026]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#C82026] text-[11px] font-bold text-white">1</span>
+              <span>Delivery Details</span>
+            </span>
+            <span className="text-[#737373]" aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1.5 text-[#252525]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[#C82026] text-[11px] font-bold text-[#C82026]">2</span>
+              <span>Order Review</span>
+            </span>
+            <span className="text-[#737373]" aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1.5 text-[#737373]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-stone-300 text-[11px] font-bold text-[#737373]">3</span>
+              <span>Payment (Unavailable in Dev)</span>
+            </span>
+          </div>
         </div>
 
         <div className="mt-8 grid items-start gap-7 lg:grid-cols-[1fr_380px]">

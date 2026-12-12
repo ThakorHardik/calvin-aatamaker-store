@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { ProductCardGalleryImage } from "@/components/storefront/product-card-gallery-image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -94,6 +95,7 @@ function ProductsContent() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [hoveredProductId, setHoveredProductId] = useState<string | null>(null);
   const [query, setQuery] = useState(searchParams.get("search") ?? "");
   const [activeCategory, setActiveCategory] = useState(
     searchParams.get("category") ?? "all"
@@ -513,6 +515,8 @@ function ProductsContent() {
               return (
                 <article
                   key={product.id}
+                  onMouseEnter={() => setHoveredProductId(product.id)}
+                  onMouseLeave={() => setHoveredProductId((prev) => (prev === product.id ? null : prev))}
                   className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:border-stone-300 hover:shadow-lg"
                 >
                   <Link
@@ -522,17 +526,21 @@ function ProductsContent() {
                   >
                     <div className="relative aspect-[4/3] overflow-hidden bg-[#f3eee6]">
                       {image ? (
-                        <Image
-                          src={image}
+                        <ProductCardGalleryImage
+                          isCardHovered={hoveredProductId === product.id}
+                          images={
+                            product.product_images && product.product_images.length > 0
+                              ? [...product.product_images]
+                                  .sort((a, b) => (a.is_primary === b.is_primary ? a.sort_order - b.sort_order : a.is_primary ? -1 : 1))
+                                  .map((img) => getProductImage({ ...product, product_images: [img] }) ?? "")
+                              : [image]
+                          }
                           alt={
                             product.product_images?.find(
                               (item) => item.is_primary
                             )?.alt_text || product.name
                           }
-                          width={800}
-                          height={600}
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="transition duration-500 group-hover:scale-[1.03]"
                         />
                       ) : (
                         <div className="flex h-full flex-col items-center justify-center gap-3 text-stone-400">

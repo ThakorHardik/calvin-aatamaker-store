@@ -462,21 +462,21 @@ export default function CartPage() {
           </div>
         ) : items.length === 0 ? (
           <section className="mt-8 rounded-3xl border border-stone-200 bg-white px-6 py-16 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFF8F7] border border-[#EEEEEE] text-[#C82026]">
               <ShoppingBag size={28} />
             </div>
 
-            <h2 className="mt-5 text-2xl font-bold">Your cart is empty</h2>
+            <h2 className="mt-5 text-2xl font-bold text-[#252525]">Your cart is waiting for something special.</h2>
 
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-500">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#737373]">
               Explore our premium domestic flour mills and add an Aatamaker that suits your home.
             </p>
 
             <Link
               href="/products"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-red-700 px-6 py-3 font-semibold text-white hover:bg-red-800"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#C82026] px-6 py-3 font-semibold text-white hover:bg-[#A6191E] transition-colors"
             >
-              Explore products
+              Explore Products
               <ArrowRight size={16} />
             </Link>
           </section>

@@ -6,6 +6,7 @@ export interface EngineeringHighlight {
   tag?: string;
   sortOrder: number;
   isActive: boolean;
+  backgroundImage?: string;
 }
 
 export interface GrindingCapability {

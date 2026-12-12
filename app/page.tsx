@@ -8,6 +8,7 @@ import HomepageCategoryShowcase, {
 } from "@/components/homepage-category-showcase";
 import HomepageEmiShowcase from "@/components/homepage-emi-showcase";
 import HomepageTrustStrip from "@/components/homepage-trust-strip";
+import { HomepageCategoryCollections, type CategoryCollectionConfigItem } from "@/components/storefront/homepage-category-collections";
 import HomepageProductCollection, {
   type RealProduct,
   type RealCategory,
@@ -343,14 +344,25 @@ export default async function HomePage() {
               />
             );
 
-          case "standard_features":
+          case "standard_features": {
+            const featuredSec = activeSections.find((s) => s.key === "featured_products");
+            const catConfigs = Array.isArray(featuredSec?.content?.category_collections)
+              ? (featuredSec.content.category_collections as CategoryCollectionConfigItem[])
+              : undefined;
             return (
-              <HomepageStandardFeatures
-                key="standard_features"
-                products={products}
-                content={section.content}
-              />
+              <div key="standard_features">
+                <HomepageStandardFeatures
+                  products={products}
+                  content={section.content}
+                />
+                <HomepageCategoryCollections
+                  categories={categories}
+                  products={products}
+                  configs={catConfigs}
+                />
+              </div>
             );
+          }
 
           case "brand_intro":
             return (

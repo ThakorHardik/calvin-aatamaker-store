@@ -2143,7 +2143,28 @@ export default function AdminOrderDetailPage({
                             <Sliders className="h-4 w-4 text-stone-600" />
                             Machine Options &amp; Surface Specifications
                           </h4>
-                          <div className="mt-3 grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
+                          <div className="mt-3 grid grid-cols-2 gap-4 text-xs sm:grid-cols-5">
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-stone-500">Selected Cabinet Finish</span>
+                              <p className="font-bold text-stone-900">
+                                {(() => {
+                                  const rawFinish = (
+                                    (custom.front_panel_finish as string) ||
+                                    (custom.finish as string) ||
+                                    ((custom._design_snapshot as Record<string, unknown> | undefined)?.finish as string) ||
+                                    ""
+                                  ).trim();
+                                  if (!rawFinish) return "Finish information unavailable for this order";
+                                  const finishLabels: Record<string, string> = {
+                                    matte_black: "Midnight Matte Charcoal",
+                                    teak_wood: "Natural Warm Teak",
+                                    walnut_wood: "Royal Dark Walnut",
+                                    champagne_metal: "Champagne Brushed Metallic",
+                                  };
+                                  return finishLabels[rawFinish] || rawFinish.replace(/_/g, " ");
+                                })()}
+                              </p>
+                            </div>
                             <div>
                               <span className="text-[10px] uppercase font-bold text-stone-500">Model Code</span>
                               <p className="font-mono font-bold text-stone-900">{modelCode}</p>

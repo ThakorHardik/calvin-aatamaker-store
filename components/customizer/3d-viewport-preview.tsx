@@ -339,11 +339,15 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         localOverride === "/models/calvin-compact-01-photoreal-v10.glb" ||
         localOverride === "/models/calvin-compact-01-photoreal-v11.glb");
 
-    const modelUrl = useLocalOverride
+    const rawModelUrl = useLocalOverride
       ? localOverride
       : model?.glb_storage_path
       ? resolve3DModelGlbUrl(model.glb_storage_path)
       : "/models/calvin-compact-01-photoreal-v11.glb";
+
+    const modelUrl = rawModelUrl.includes("calvin-compact-01-prototype.glb")
+      ? "/models/calvin-compact-01-photoreal-v11.glb"
+      : rawModelUrl;
 
     setLoadingModel(true);
     setLoadError(null);

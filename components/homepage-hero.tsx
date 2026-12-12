@@ -121,6 +121,8 @@ type Banner = {
   design?: BannerSlideDesign | null;
 };
 
+const DEFAULT_BANNER_FALLBACK_IMAGE = "";
+
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -732,7 +734,11 @@ export default function HomepageHero({
                       </span>
                     </div>
                   )}
-{design.heading?.isVisible && (
+
+                  {/* Automatic CALVIN Aatamaker overlay removed */}
+
+                  {design.heading?.isVisible && (
+
                     <div style={computeGlassStyle(design.heading.glass)}>
                       <h1
                         className={`font-display font-bold leading-tight ${headingFontSize}`}
@@ -858,7 +864,11 @@ export default function HomepageHero({
                       </span>
                     </div>
                   )}
-{design.heading?.isVisible && (
+
+                  {/* Automatic CALVIN Aatamaker overlay removed */}
+
+                  {design.heading?.isVisible && (
+
                     <div style={computeGlassStyle(design.heading.glass)}>
                       <h1
                         className={`font-display font-bold leading-tight ${headingFontSize}`}
@@ -1064,7 +1074,11 @@ export default function HomepageHero({
               <span className={styles.eyebrowText}>FRESHNESS • CONVENIENCE • HEALTH</span>
               <span className={styles.eyebrowLine} />
             </div>
-<h1 className={styles.headline}>{activeBanner.title}</h1>
+
+            {/* Default automatic CALVIN Aatamaker overlay removed per brand guidelines */}
+
+            <h1 className={styles.headline}>{activeBanner.title}</h1>
+
 
             {activeBanner.subtitle && (
               <p className={styles.description}>{activeBanner.subtitle}</p>

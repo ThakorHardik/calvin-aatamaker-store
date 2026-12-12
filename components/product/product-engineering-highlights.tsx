@@ -51,34 +51,85 @@ export function ProductEngineeringHighlights({
       </div>
 
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {activeHighlights.map((item) => (
-          <div
-            key={item.id}
-            className="flex flex-col justify-between rounded-2xl border border-[#EAE3D8] bg-white p-6 shadow-xs hover:shadow-md hover:border-stone-300 transition duration-200"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 border border-red-100">
-                  {getHighlightIcon(item.iconName)}
-                </div>
+        {activeHighlights.map((item) => {
+          const hasBg = Boolean(item.backgroundImage && item.backgroundImage.trim().length > 0);
+          const showIcon = item.iconName !== "none";
 
-                {item.tag && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
-                    {item.tag}
-                  </span>
+          if (hasBg) {
+            return (
+              <div
+                key={item.id}
+                className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#EAE3D8] min-h-[260px] p-6 shadow-xs hover:shadow-md transition duration-200 bg-cover bg-center"
+                style={{ backgroundImage: `url("${item.backgroundImage}")` }}
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/25"
+                />
+                {(showIcon || item.tag) && (
+                  <div className="relative z-10 flex items-center justify-between">
+                    {showIcon ? (
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/90 border border-white/40 backdrop-blur-xs">
+                        {getHighlightIcon(item.iconName)}
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+                    {item.tag && (
+                      <span className="rounded-full bg-[#B18D60]/90 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        {item.tag}
+                      </span>
+                    )}
+                  </div>
                 )}
+
+                <div className="relative z-10 mt-6">
+                  <h3 className="text-base font-bold text-white">{item.title}</h3>
+                  {item.description && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-stone-200 sm:text-sm">
+                      {item.description}
+                    </p>
+                  )}
+                </div>
               </div>
+            );
+          }
 
-              <h3 className="mt-4 text-base font-bold text-stone-900">
-                {item.title}
-              </h3>
+          return (
+            <div
+              key={item.id}
+              className="flex flex-col justify-between rounded-2xl border border-[#EAE3D8] bg-white p-6 shadow-xs hover:shadow-md hover:border-stone-300 transition duration-200"
+            >
+              <div>
+                {(showIcon || item.tag) && (
+                  <div className="flex items-center justify-between">
+                    {showIcon ? (
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 border border-red-100">
+                        {getHighlightIcon(item.iconName)}
+                      </div>
+                    ) : (
+                      <span />
+                    )}
 
-              <p className="mt-2 text-xs leading-relaxed text-stone-600 sm:text-sm">
-                {item.description}
-              </p>
+                    {item.tag && (
+                      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
+                        {item.tag}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <h3 className={`${showIcon || item.tag ? "mt-4" : ""} text-base font-bold text-stone-900`}>
+                  {item.title}
+                </h3>
+
+                <p className="mt-2 text-xs leading-relaxed text-stone-600 sm:text-sm">
+                  {item.description}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

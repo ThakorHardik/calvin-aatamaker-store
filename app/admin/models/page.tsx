@@ -831,7 +831,7 @@ export default function AdminModelsPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="mt-5 flex items-center justify-between border-t border-stone-100 pt-3">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
                 <button
                   onClick={() => handleCreateNewVersion(model)}
                   className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-stone-800"
@@ -841,7 +841,7 @@ export default function AdminModelsPage() {
                   New Version
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() =>
                       setPreviewingModel({
@@ -853,10 +853,38 @@ export default function AdminModelsPage() {
                       })
                     }
                     className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                    title="Inspect 3D CAD model and meshes"
                   >
-                    <Eye size={13} className="text-amber-700" />
-                    3D View
+                    <Eye size={13} />
+                    Preview
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (prod) {
+                        setError(
+                          `Cannot permanently delete "${model.name}" because it is assigned to "${prod.name}". Unassign or reassign the product first.`
+                        );
+                        return;
+                      }
+                      const confirmed = window.confirm(
+                        `Delete unused model "${model.name}" (${model.model_code})?\nAsset: ${model.glb_storage_path}\n\nHistorical Storage assets will be preserved.`
+                      );
+                      if (!confirmed) return;
+                      const { error: delErr } = await supabase
+                        .from("product_3d_models")
+                        .delete()
+                        .eq("id", model.id);
+                      if (delErr) {
+                        setError(delErr.message || "Failed to delete model.");
+                        return;
+                      }
+                      setModels((prev) => prev.filter((m) => m.id !== model.id));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-[#C82026] hover:bg-red-100"
+                    title={prod ? `Assigned to ${prod.name}` : "Delete unused model"}
+                  >
+                    Delete
                   </button>
 
                   <button

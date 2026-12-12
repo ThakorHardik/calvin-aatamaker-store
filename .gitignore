@@ -12,3 +12,6 @@ npm-debug.log*
 .env.*
 !.env.example
 .local-certs/
+
+.vercel
+.env*
