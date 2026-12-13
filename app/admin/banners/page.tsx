@@ -212,6 +212,9 @@ export default function BannerManagerPage() {
   const [form, setForm] = useState<FormState>(blankForm);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [currentMediaPath, setCurrentMediaPath] = useState("");
+  const [mobileFile, setMobileFile] = useState<File | null>(null);
+  const [mobileImageUrl, setMobileImageUrl] = useState("");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -661,6 +664,8 @@ export default function BannerManagerPage() {
     setEditingId(null);
     setMediaFile(null);
     setCurrentMediaPath("");
+    setMobileFile(null);
+    setMobileImageUrl("");
     setForm({ ...blankForm, sort_order: banners.length });
     setMessage("");
   }
@@ -669,6 +674,8 @@ export default function BannerManagerPage() {
     setEditingId(banner.id);
     setMediaFile(null);
     setCurrentMediaPath(banner.media_path);
+    setMobileFile(null);
+    setMobileImageUrl((slideDesignsMap[banner.id] as { mobileImageUrl?: string } | undefined)?.mobileImageUrl || "");
     setForm({
       title: banner.title,
       subtitle: banner.subtitle ?? "",
@@ -734,11 +741,49 @@ export default function BannerManagerPage() {
         updated_at: new Date().toISOString(),
       };
       const result = editingId
-        ? await supabase.from("banners").update(payload).eq("id", editingId)
+        ? await supabase.from("banners").update(payload).eq("id", editingId).select("id").single()
         : await supabase
           .from("banners")
-          .insert({ ...payload, created_by: userId });
+          .insert({ ...payload, created_by: userId })
+          .select("id")
+          .single();
       if (result.error) throw result.error;
+
+      const savedId = result.data?.id || editingId;
+      let finalMobileUrl = mobileImageUrl.trim();
+      if (mobileFile) {
+        const ext = mobileFile.name.split(".").pop()?.toLowerCase() || "jpg";
+        const mobilePath = `${userId}/mobile-${crypto.randomUUID()}.${ext}`;
+        const { error: mobErr } = await supabase.storage
+          .from("banner-media")
+          .upload(mobilePath, mobileFile, {
+            contentType: mobileFile.type,
+            upsert: false,
+          });
+        if (mobErr) throw mobErr;
+        finalMobileUrl = supabase.storage.from("banner-media").getPublicUrl(mobilePath).data.publicUrl;
+      }
+
+      if (savedId) {
+        const nextDesigns = {
+          ...slideDesignsMap,
+          [savedId]: {
+            ...(slideDesignsMap[savedId] || {}),
+            mobileImageUrl: finalMobileUrl || undefined,
+          },
+        };
+        setSlideDesignsMap(nextDesigns);
+        await supabase.from("store_settings").upsert(
+          {
+            setting_key: "carousel_slides_design",
+            value: nextDesigns,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "setting_key" }
+        );
+      }
+
+      void fetch("/api/admin/revalidate", { method: "POST" }).catch(() => {});
       const successMessage = editingId
         ? "Banner updated successfully."
         : "Banner created successfully.";
@@ -1153,6 +1198,98 @@ export default function BannerManagerPage() {
                     />
                   </label>
                 </div>
+                {/* MOBILE BANNER IMAGE & DEVICE PREVIEW */}
+                <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                      MOBILE BANNER IMAGE
+                    </span>
+                    <div className="flex items-center gap-1 rounded-lg border border-stone-200 bg-white p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDevice("desktop")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          previewDevice === "desktop"
+                            ? "bg-stone-900 text-white"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        Desktop Preview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDevice("mobile")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          previewDevice === "mobile"
+                            ? "bg-stone-900 text-white"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        Mobile Preview
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (!f) return;
+                      if (f.size > 10 * 1024 * 1024) {
+                        setMessage("Mobile banner image must be under 10 MB.");
+                        return;
+                      }
+                      setMobileFile(f);
+                    }}
+                    className="block w-full text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-stone-800"
+                  />
+
+                  {!mobileFile && !mobileImageUrl && (
+                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      No mobile image uploaded. The desktop image will be used as a fallback on mobile screens.
+                    </p>
+                  )}
+
+                  {previewDevice === "mobile" && (
+                    <div className="mx-auto w-[210px] rounded-2xl border-4 border-stone-800 bg-white p-1.5 shadow-sm">
+                      {mobileFile ? (
+                        <img
+                          src={URL.createObjectURL(mobileFile)}
+                          alt="Mobile banner preview"
+                          className="w-full h-auto rounded-xl object-contain"
+                        />
+                      ) : mobileImageUrl ? (
+                        <img
+                          src={mobileImageUrl}
+                          alt="Mobile banner preview"
+                          className="w-full h-auto rounded-xl object-contain"
+                        />
+                      ) : currentMediaPath ? (
+                        <img
+                          src={publicMediaUrl(currentMediaPath)}
+                          alt="Mobile fallback preview"
+                          className="w-full h-auto rounded-xl object-contain"
+                        />
+                      ) : (
+                        <div className="py-10 text-center text-[11px] text-stone-400">
+                          No mobile image
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {previewDevice === "desktop" && (previewUrl || currentMediaPath) && (
+                    <div className="rounded-xl border border-stone-200 bg-white p-2">
+                      <img
+                        src={previewUrl || publicMediaUrl(currentMediaPath)}
+                        alt="Desktop banner preview"
+                        className="w-full max-h-44 object-contain rounded-lg"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
                   <input
                     type="checkbox"

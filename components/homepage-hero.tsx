@@ -476,7 +476,6 @@ export default function HomepageHero({
       const available = ((data ?? []) as Banner[])
         .filter(
           (banner) =>
-            Boolean(banner.title?.trim()) &&
             Boolean(banner.media_path?.trim()) &&
             isAvailableNow(banner, now)
         )
