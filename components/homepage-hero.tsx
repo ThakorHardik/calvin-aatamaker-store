@@ -575,7 +575,10 @@ export default function HomepageHero({
 
     const rawDesktopOverride = design?.image?.desktopUrl?.trim() || "";
     const desktopOverride = isLegacyDefaultHeroImage(rawDesktopOverride) ? "" : rawDesktopOverride;
-    const mobileOverride = design?.image?.mobileUrl?.trim() || "";
+    const mobileOverride =
+      (design as { mobileImageUrl?: string } | null)?.mobileImageUrl?.trim() ||
+      design?.image?.mobileUrl?.trim() ||
+      "";
     const desktopSrc = desktopOverride
       ? (desktopOverride.startsWith("http") || desktopOverride.startsWith("/")
           ? desktopOverride
@@ -596,12 +599,15 @@ export default function HomepageHero({
     const secondaryDestination = getSafeHref(design?.ctaGroup?.secondaryUrl || "/#why-calvin");
     const isExternal = destination.startsWith("http");
     const isSecondaryExternal = secondaryDestination.startsWith("http");
+    const showTextOverlay = Boolean(
+      (design as { showTextOverlay?: boolean } | null)?.showTextOverlay
+    );
     const primaryButtonLabel =
-      design?.ctaGroup?.primaryText?.trim() || activeBanner.button_label?.trim() || "Shop Collection";
-    const secondaryButtonLabel = design?.ctaGroup?.secondaryText?.trim() || "Why CALVIN";
+      design?.ctaGroup?.primaryText?.trim() || activeBanner.button_label?.trim() || "";
+    const secondaryButtonLabel = design?.ctaGroup?.secondaryText?.trim() || "";
 
-    // Custom Slide Design Branch
-    if (design) {
+    // Custom Slide Design Branch (only when Admin explicitly enables text/button overlay)
+    if (design && showTextOverlay) {
       const isOverlay = design.layout === "full-overlay" || design.layout === "centered-overlay";
       const isCentered = design.layout === "centered-overlay" || design.horizontalAlign === "center";
       const isImageLeft = design.direction === "image-left";

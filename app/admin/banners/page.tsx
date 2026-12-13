@@ -214,6 +214,7 @@ export default function BannerManagerPage() {
   const [currentMediaPath, setCurrentMediaPath] = useState("");
   const [mobileFile, setMobileFile] = useState<File | null>(null);
   const [mobileImageUrl, setMobileImageUrl] = useState("");
+  const [showTextOverlay, setShowTextOverlay] = useState(false);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -666,6 +667,7 @@ export default function BannerManagerPage() {
     setCurrentMediaPath("");
     setMobileFile(null);
     setMobileImageUrl("");
+    setShowTextOverlay(false);
     setForm({ ...blankForm, sort_order: banners.length });
     setMessage("");
   }
@@ -675,7 +677,11 @@ export default function BannerManagerPage() {
     setMediaFile(null);
     setCurrentMediaPath(banner.media_path);
     setMobileFile(null);
-    setMobileImageUrl((slideDesignsMap[banner.id] as { mobileImageUrl?: string } | undefined)?.mobileImageUrl || "");
+    const existingDesign = slideDesignsMap[banner.id] as
+      | { mobileImageUrl?: string; image?: { mobileUrl?: string }; showTextOverlay?: boolean }
+      | undefined;
+    setMobileImageUrl(existingDesign?.mobileImageUrl || existingDesign?.image?.mobileUrl || "");
+    setShowTextOverlay(Boolean(existingDesign?.showTextOverlay));
     setForm({
       title: banner.title,
       subtitle: banner.subtitle ?? "",
@@ -765,12 +771,20 @@ export default function BannerManagerPage() {
       }
 
       if (savedId) {
+        const baseDesign = {
+          ...getDefaultSlideDesign({}),
+          ...(slideDesignsMap[savedId] || {}),
+        };
         const nextDesigns = {
           ...slideDesignsMap,
           [savedId]: {
-            ...getDefaultSlideDesign({}),
-            ...(slideDesignsMap[savedId] || {}),
+            ...baseDesign,
             mobileImageUrl: finalMobileUrl || undefined,
+            showTextOverlay,
+            image: {
+              ...(baseDesign.image || {}),
+              mobileUrl: finalMobileUrl || undefined,
+            },
           },
         };
         setSlideDesignsMap(nextDesigns);
@@ -1290,6 +1304,16 @@ export default function BannerManagerPage() {
                     </div>
                   )}
                 </div>
+
+                <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={showTextOverlay}
+                    onChange={(e) => setShowTextOverlay(e.target.checked)}
+                    className="h-4 w-4 accent-red-700"
+                  />{" "}
+                  Enable text and button overlay (OFF by default)
+                </label>
 
                 <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
                   <input
