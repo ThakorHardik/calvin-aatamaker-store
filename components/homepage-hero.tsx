@@ -606,6 +606,76 @@ export default function HomepageHero({
       design?.ctaGroup?.primaryText?.trim() || activeBanner.button_label?.trim() || "";
     const secondaryButtonLabel = design?.ctaGroup?.secondaryText?.trim() || "";
 
+    // Clean image-only default when Text & CTA Overlay is OFF (default)
+    if (!showTextOverlay) {
+      const cleanMedia = !mediaFailed ? (
+        <BannerMedia
+          src={desktopSrc}
+          mobileSrc={mobileSrc}
+          mediaType={isVideoMedia ? "video" : "image"}
+          alt={design?.image?.altText || activeBanner.alt_text || activeBanner.title || "CALVIN Banner"}
+          fit="contain"
+          focalPoint={design?.image?.focalPoint || "center"}
+          mobileFit="contain"
+          mobileFocalPoint={design?.image?.mobileFocalPoint || "center"}
+          onError={() => setMediaFailed(true)}
+        />
+      ) : null;
+
+      return (
+        <section
+          className={styles.hero}
+          aria-label="Featured promotions"
+          style={{ minHeight: "auto", backgroundColor: "#ffffff" }}
+        >
+          <div className="w-full overflow-hidden">
+            {activeBanner.button_href ? (
+              isExternal ? (
+                <a href={destination} target="_blank" rel="noopener noreferrer" className="block w-full">
+                  {cleanMedia}
+                </a>
+              ) : (
+                <Link href={destination} className="block w-full">
+                  {cleanMedia}
+                </Link>
+              )
+            ) : (
+              cleanMedia
+            )}
+          </div>
+
+          {banners.length > 1 && (
+            <div className={styles.controls}>
+              <div className={styles.dots} role="tablist" aria-label="Promotional banners">
+                {banners.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={index === activeIndex}
+                    aria-label={`Show banner ${index + 1}: ${item.title}`}
+                    className={index === activeIndex ? `${styles.dot} ${styles.dotActive}` : styles.dot}
+                    onClick={() => {
+                      setActiveIndex(index);
+                      setMediaFailed(false);
+                    }}
+                  />
+                ))}
+              </div>
+              <div className={styles.counterAndArrows}>
+                <button className={styles.arrowButton} type="button" onClick={showPrevious} aria-label="Previous promotion">
+                  <ArrowLeft size={16} />
+                </button>
+                <button className={styles.arrowButton} type="button" onClick={showNext} aria-label="Next promotion">
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      );
+    }
+
     // Custom Slide Design Branch (only when Admin explicitly enables text/button overlay)
     if (design && showTextOverlay) {
       const isOverlay = design.layout === "full-overlay" || design.layout === "centered-overlay";

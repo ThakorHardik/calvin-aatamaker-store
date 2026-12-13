@@ -214,6 +214,8 @@ export default function BannerManagerPage() {
   const [currentMediaPath, setCurrentMediaPath] = useState("");
   const [mobileFile, setMobileFile] = useState<File | null>(null);
   const [mobileImageUrl, setMobileImageUrl] = useState("");
+  const [desktopDims, setDesktopDims] = useState<{ w: number; h: number } | null>(null);
+  const [mobileDims, setMobileDims] = useState<{ w: number; h: number } | null>(null);
   const [showTextOverlay, setShowTextOverlay] = useState(false);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -667,6 +669,8 @@ export default function BannerManagerPage() {
     setCurrentMediaPath("");
     setMobileFile(null);
     setMobileImageUrl("");
+    setDesktopDims(null);
+    setMobileDims(null);
     setShowTextOverlay(false);
     setForm({ ...blankForm, sort_order: banners.length });
     setMessage("");
@@ -1215,10 +1219,28 @@ export default function BannerManagerPage() {
                 </div>
                 {/* MOBILE BANNER IMAGE & DEVICE PREVIEW */}
                 <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                  <div className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-[11px] text-stone-600 space-y-0.5">
+                    <p className="font-semibold text-stone-800">DESKTOP BANNER IMAGE — Recommended: 1920 × 700 px (2.74:1 wide)</p>
+                    <p>Format: WebP / JPG / PNG · Max size: 10 MB {desktopDims ? `· Actual: ${desktopDims.w} × ${desktopDims.h} px (${(desktopDims.w / desktopDims.h).toFixed(2)}:1)` : ""}</p>
+                    {desktopDims && desktopDims.w / desktopDims.h < 1.5 && (
+                      <p className="text-amber-700 font-medium">Warning: Desktop image looks narrow/portrait; wide landscape artwork (e.g. 1920 × 700 px) works best.</p>
+                    )}
+                  </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                      MOBILE BANNER IMAGE
-                    </span>
+                    <div>
+                      <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                        MOBILE BANNER IMAGE
+                      </span>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Recommended: 800 × 1000 px (4:5 portrait) · WebP / JPG / PNG · Max 10 MB
+                        {mobileDims ? ` · Actual: ${mobileDims.w} × ${mobileDims.h} px (${(mobileDims.w / mobileDims.h).toFixed(2)}:1)` : ""}
+                      </p>
+                      {mobileDims && mobileDims.w / mobileDims.h > 1.3 && (
+                        <p className="text-[11px] text-amber-700 font-medium mt-0.5">
+                          Warning: Mobile image is wide landscape; portrait artwork (e.g. 800 × 1000 px) fits mobile screens best.
+                        </p>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1 rounded-lg border border-stone-200 bg-white p-0.5 text-xs">
                       <button
                         type="button"
@@ -1272,12 +1294,14 @@ export default function BannerManagerPage() {
                         <img
                           src={URL.createObjectURL(mobileFile)}
                           alt="Mobile banner preview"
+                          onLoad={(e) => setMobileDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                           className="w-full h-auto rounded-xl object-contain"
                         />
                       ) : mobileImageUrl ? (
                         <img
                           src={mobileImageUrl}
                           alt="Mobile banner preview"
+                          onLoad={(e) => setMobileDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                           className="w-full h-auto rounded-xl object-contain"
                         />
                       ) : currentMediaPath ? (
@@ -1299,6 +1323,7 @@ export default function BannerManagerPage() {
                       <img
                         src={previewUrl || publicMediaUrl(currentMediaPath)}
                         alt="Desktop banner preview"
+                        onLoad={(e) => setDesktopDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                         className="w-full max-h-44 object-contain rounded-lg"
                       />
                     </div>
