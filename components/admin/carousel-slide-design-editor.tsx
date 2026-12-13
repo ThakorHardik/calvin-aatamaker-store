@@ -52,12 +52,38 @@ export type CarouselSlideDesignEditorProps = {
 
 export default function CarouselSlideDesignEditor({
   banner,
-  design,
+  design: rawDesign,
   onChange,
   onSave,
   onClose,
   isSaving = false,
 }: CarouselSlideDesignEditorProps) {
+  const defaults = getDefaultSlideDesign(banner);
+  const design: BannerSlideDesign = {
+    ...defaults,
+    ...(rawDesign || {}),
+    overlay: { ...defaults.overlay, ...(rawDesign?.overlay || {}) } as BannerSlideOverlay,
+    badge: {
+      ...defaults.badge,
+      ...(rawDesign?.badge || {}),
+      glass: { ...defaults.badge.glass, ...(rawDesign?.badge?.glass || {}) },
+    },
+    heading: {
+      ...defaults.heading,
+      ...(rawDesign?.heading || {}),
+      glass: { ...defaults.heading.glass, ...(rawDesign?.heading?.glass || {}) },
+    },
+    description: {
+      ...defaults.description,
+      ...(rawDesign?.description || {}),
+      glass: { ...defaults.description.glass, ...(rawDesign?.description?.glass || {}) },
+    },
+    ctaGroup: {
+      ...defaults.ctaGroup,
+      ...(rawDesign?.ctaGroup || {}),
+      glass: { ...defaults.ctaGroup.glass, ...(rawDesign?.ctaGroup?.glass || {}) },
+    },
+  };
   const [activeTab, setActiveTab] = useState<"layout" | "text" | "glass" | "image">("layout");
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [activeGlassSection, setActiveGlassSection] = useState<"badge" | "heading" | "desc" | "cta">("heading");

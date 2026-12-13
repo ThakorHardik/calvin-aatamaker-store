@@ -204,7 +204,7 @@ export default function BannerManagerPage() {
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
 
   // View mode: studio vs slides
-  const [activeView, setActiveView] = useState<"studio" | "slides">("studio");
+  const [activeView, setActiveView] = useState<"studio" | "slides">("slides");
 
   // Slides State
   const [banners, setBanners] = useState<Banner[]>([]);
@@ -768,6 +768,7 @@ export default function BannerManagerPage() {
         const nextDesigns = {
           ...slideDesignsMap,
           [savedId]: {
+            ...getDefaultSlideDesign({}),
             ...(slideDesignsMap[savedId] || {}),
             mobileImageUrl: finalMobileUrl || undefined,
           },
@@ -936,21 +937,6 @@ export default function BannerManagerPage() {
         <div className="mx-auto max-w-[1500px] mt-6 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
           <button
             type="button"
-            onClick={() => setActiveView("studio")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-2xs ${activeView === "studio"
-              ? "bg-stone-900 text-white shadow-xs"
-              : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-50"
-              }`}
-          >
-            <Sparkles size={14} className={activeView === "studio" ? "text-amber-300" : "text-[#BD2031]"} />
-            <span>1. Hero Studio (Appliance Showcase)</span>
-            {isStorefrontStudioMode && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400" title="Active on live storefront" />
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveView("slides")}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-2xs ${activeView === "slides"
               ? "bg-stone-900 text-white shadow-xs"
@@ -958,8 +944,23 @@ export default function BannerManagerPage() {
               }`}
           >
             <Layers size={14} className={activeView === "slides" ? "text-amber-300" : "text-stone-500"} />
-            <span>2. Promotional Carousel Slides ({banners.length})</span>
+            <span>1. Promotional Carousel Slides ({banners.length})</span>
             {!isStorefrontStudioMode && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400" title="Active on live storefront" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView("studio")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-2xs ${activeView === "studio"
+              ? "bg-stone-900 text-white shadow-xs"
+              : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-50"
+              }`}
+          >
+            <Sparkles size={14} className={activeView === "studio" ? "text-amber-300" : "text-[#BD2031]"} />
+            <span>2. Hero Studio (Appliance Showcase)</span>
+            {isStorefrontStudioMode && (
               <span className="w-2 h-2 rounded-full bg-emerald-400" title="Active on live storefront" />
             )}
           </button>
