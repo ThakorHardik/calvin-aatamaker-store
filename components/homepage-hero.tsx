@@ -105,7 +105,7 @@ export type HeroStudioContent = {
   autoplaySeconds?: number;
 };
 
-type Banner = {
+export type Banner = {
   id: string;
   title: string;
   subtitle: string | null;
@@ -308,13 +308,15 @@ function BannerMedia({
 // ---------------------------------------------------------------------------
 export default function HomepageHero({
   content,
+  initialBanners,
 }: {
   content?: Record<string, unknown>;
+  initialBanners?: Banner[];
 }) {
-  const [banners, setBanners] = useState<Banner[]>([]);
+  const [banners, setBanners] = useState<Banner[]>(initialBanners ?? []);
   const [activeIndex, setActiveIndex] = useState(0);
   const [mediaFailed, setMediaFailed] = useState(false);
-  const [bannersLoaded, setBannersLoaded] = useState(false);
+  const [bannersLoaded, setBannersLoaded] = useState(Boolean(initialBanners));
 
   // Parse studio content with robust fallbacks: default to original banner carousel if not explicitly configured as studio
   const heroConfig = useMemo<HeroStudioContent>(() => {
@@ -495,8 +497,9 @@ export default function HomepageHero({
   }, []);
 
   useEffect(() => {
+    if (initialBanners) return;
     void loadBanners();
-  }, [loadBanners]);
+  }, [loadBanners, initialBanners]);
 
   // Autoplay timer if running in carousel mode with multiple banners
   useEffect(() => {
@@ -609,24 +612,24 @@ export default function HomepageHero({
     // Clean image-only default when Text & CTA Overlay is OFF (default)
     if (!showTextOverlay) {
       const cleanMedia = !mediaFailed ? (
-        <BannerMedia
-          src={desktopSrc}
-          mobileSrc={mobileSrc}
-          mediaType={isVideoMedia ? "video" : "image"}
-          alt={design?.image?.altText || activeBanner.alt_text || activeBanner.title || "CALVIN Banner"}
-          fit="contain"
-          focalPoint={design?.image?.focalPoint || "center"}
-          mobileFit="contain"
-          mobileFocalPoint={design?.image?.mobileFocalPoint || "center"}
-          onError={() => setMediaFailed(true)}
-        />
+        <picture className="block w-full">
+          {mobileSrc && mobileSrc !== desktopSrc && (
+            <source media="(max-width: 767px)" srcSet={mobileSrc} />
+          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={desktopSrc}
+            alt={design?.image?.altText || activeBanner.alt_text || activeBanner.title || "CALVIN Banner"}
+            className="block w-full h-auto"
+            onError={() => setMediaFailed(true)}
+          />
+        </picture>
       ) : null;
 
       return (
         <section
-          className={styles.hero}
+          className="w-full bg-white"
           aria-label="Featured promotions"
-          style={{ minHeight: "auto", backgroundColor: "#ffffff" }}
         >
           <div className="w-full overflow-hidden">
             {activeBanner.button_href ? (

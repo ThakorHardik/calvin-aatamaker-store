@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 
 import StorefrontHeader from "@/components/storefront-header";
-import HomepageHero from "@/components/homepage-hero";
+import HomepageHero, { type Banner as HeroBanner } from "@/components/homepage-hero";
 import HomepageCategoryShowcase, {
   type CategoryWithCount,
 } from "@/components/homepage-category-showcase";
@@ -110,6 +110,36 @@ export default async function HomePage() {
   const supabaseUrl =
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     "https://jxveftfkpmzevjimxzce.supabase.co";
+
+  // Fetch active banners + slide designs server-side so hero renders immediately in SSR HTML
+  const [{ data: rawBanners }, { data: slideDesignSetting }] = await Promise.all([
+    supabase
+      .from("banners")
+      .select(
+        "id,title,subtitle,media_type,media_path,alt_text,button_label,button_href,sort_order,display_seconds,starts_at,ends_at"
+      )
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("store_settings")
+      .select("value")
+      .eq("setting_key", "carousel_slides_design")
+      .maybeSingle(),
+  ]);
+
+  const nowMs = Date.now();
+  const slideDesignsMap = (slideDesignSetting?.value || {}) as Record<string, HeroBanner["design"]>;
+  const initialBanners: HeroBanner[] = ((rawBanners ?? []) as HeroBanner[])
+    .filter((b) => {
+      if (!b.media_path?.trim()) return false;
+      const startOk = !b.starts_at || new Date(b.starts_at).getTime() <= nowMs;
+      const endOk = !b.ends_at || new Date(b.ends_at).getTime() >= nowMs;
+      return startOk && endOk;
+    })
+    .map((b) => ({
+      ...b,
+      design: b.design || slideDesignsMap[b.id] || null,
+    }));
 
   // 1. Fetch active categories
   const { data: rawCategories } = await supabase
@@ -324,6 +354,7 @@ export default async function HomePage() {
               <HomepageHero
                 key="hero_carousel"
                 content={section.content}
+                initialBanners={initialBanners}
               />
             );
 
