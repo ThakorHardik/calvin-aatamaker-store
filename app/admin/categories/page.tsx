@@ -94,6 +94,21 @@ const defaultForm: CategoryFormState = {
   seo_description: "",
 };
 
+function getDescendantIds(rootId: string, list: Category[]): Set<string> {
+  const result = new Set<string>();
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const item of list) {
+      if (item.parent_id === curr && !result.has(item.id)) {
+        result.add(item.id);
+        queue.push(item.id);
+      }
+    }
+  }
+  return result;
+}
+
 function slugify(val: string) {
   return val
     .toLowerCase()
@@ -356,11 +371,9 @@ export default function AdminCategoriesPage() {
       if (
         editingCategory &&
         formData.parent_id &&
-        categories.some((c) => c.parent_id === editingCategory.id)
+        getDescendantIds(editingCategory.id, categories).has(formData.parent_id)
       ) {
-        throw new Error(
-          "Cannot move a main category that has subcategories. Reassign or detach its subcategories first."
-        );
+        throw new Error("Cannot move a category underneath one of its own descendants.");
       }
 
       const basePayload = {
@@ -463,9 +476,9 @@ export default function AdminCategoriesPage() {
       setToast({ message: "A category cannot be its own parent.", variant: "error" });
       return;
     }
-    if (targetId && categories.some((c) => c.parent_id === moveModalCategory.id)) {
+    if (targetId && getDescendantIds(moveModalCategory.id, categories).has(targetId)) {
       setToast({
-        message: "Cannot move a main category that has subcategories. Reassign or detach its subcategories first.",
+        message: "Cannot move a category underneath one of its own descendants.",
         variant: "error",
       });
       return;
@@ -1336,13 +1349,17 @@ export default function AdminCategoriesPage() {
                 className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e]"
               >
                 <option value="">None (Main Category)</option>
-                {categories
-                  .filter((c) => !c.parent_id && c.id !== moveModalCategory.id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                {(() => {
+                  const excluded = getDescendantIds(moveModalCategory.id, categories);
+                  excluded.add(moveModalCategory.id);
+                  return categories
+                    .filter((c) => !excluded.has(c.id))
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.parent_id ? `↳ ${c.name}` : c.name}
+                      </option>
+                    ));
+                })()}
               </select>
             </div>
 

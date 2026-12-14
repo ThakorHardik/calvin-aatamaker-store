@@ -126,14 +126,35 @@ export default async function CategoryPage({ params }: Props) {
     allCategories = catRes.data ?? [];
   }
 
-  const parentCategory = category.parent_id
-    ? allCategories.find((c) => c.id === category.parent_id) || null
-    : null;
-  const subcategories = !category.parent_id
-    ? allCategories.filter((c) => c.parent_id === category.id)
-    : [];
-  const targetCategoryIds = [category.id, ...subcategories.map((s) => s.id)];
   const categoryById = new Map(allCategories.map((c) => [c.id, c]));
+
+  // Build full ancestor chain for breadcrumbs (supports 2+ levels)
+  const ancestors: typeof allCategories = [];
+  let cursor = category.parent_id ? categoryById.get(category.parent_id) : undefined;
+  const visitedAnc = new Set<string>([category.id]);
+  while (cursor && !visitedAnc.has(cursor.id)) {
+    visitedAnc.add(cursor.id);
+    ancestors.unshift(cursor);
+    cursor = cursor.parent_id ? categoryById.get(cursor.parent_id) : undefined;
+  }
+
+  // Direct child subcategories for this category
+  const subcategories = allCategories.filter((c) => c.parent_id === category.id);
+
+  // Collect all descendant category IDs recursively so parent pages aggregate all nested products
+  const targetCategoryIds: string[] = [category.id];
+  const queue = [category.id];
+  const seenIds = new Set<string>([category.id]);
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const c of allCategories) {
+      if (c.parent_id === curr && !seenIds.has(c.id)) {
+        seenIds.add(c.id);
+        targetCategoryIds.push(c.id);
+        queue.push(c.id);
+      }
+    }
+  }
 
   // 3. Fetch products belonging to this category
   const { data: rawProducts } = await supabase
@@ -212,17 +233,17 @@ export default async function CategoryPage({ params }: Props) {
           <Link href="/products" className="transition-colors hover:text-[#141211]">
             Collections
           </Link>
-          {parentCategory && (
-            <>
+          {ancestors.map((anc) => (
+            <span key={anc.id} className="inline-flex items-center gap-2">
               <ChevronRight size={13} className="text-[#8A827D]" />
               <Link
-                href={`/categories/${parentCategory.slug}`}
+                href={`/categories/${anc.slug}`}
                 className="transition-colors hover:text-[#141211]"
               >
-                {parentCategory.name}
+                {anc.name}
               </Link>
-            </>
-          )}
+            </span>
+          ))}
           <ChevronRight size={13} className="text-[#8A827D]" />
           <span className="font-semibold text-[#141211]">{category.name}</span>
         </div>
