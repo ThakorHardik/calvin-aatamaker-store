@@ -7,6 +7,9 @@ import {
   Zap,
   CheckCircle2,
   Leaf,
+  Snowflake,
+  SlidersHorizontal,
+  Lock,
   type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +26,9 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Zap,
   CheckCircle2,
   Leaf,
+  Snowflake,
+  SlidersHorizontal,
+  Lock,
 };
 
 export default function HomepageWhyCalvin({
@@ -36,28 +42,28 @@ export default function HomepageWhyCalvin({
   const subtitle =
     typeof content?.subtitle === "string" && content.subtitle.trim().length > 0
       ? content.subtitle
-      : "Packaged flours often lose essential germ and bran oils during industrial high-heat grinding. Calvin preserves the complete grain nutrition.";
+      : "From grinding technology to carefully considered materials and family-focused safety, every detail is designed around the everyday needs of your kitchen.";
 
   const defaultPillars = [
     {
-      title: "Cool Stone Grinding",
-      desc: "Natural Emery Stones ensure cool grinding, locking in natural vitamins and aroma.",
+      title: "Cold Grinding Technology",
+      desc: "Keeps flour cool to help preserve sensitive vitamins and natural grain components.",
+      icon: "Snowflake",
+    },
+    {
+      title: "100% Food-Grade Chamber",
+      desc: "Corrosion-resistant stainless steel with hygienic seals for everyday food handling.",
       icon: "ShieldCheck",
     },
     {
-      title: "Smart Sensor Automation",
-      desc: "Fully automated smart sensors stop the machine when grain hopper is empty.",
-      icon: "Cpu",
+      title: "Micro-Adjustment Fineness",
+      desc: "Adjust the fineness from coarse multigrain daliya to super-fine maida.",
+      icon: "SlidersHorizontal",
     },
     {
-      title: "Child-Safety Protection",
-      desc: "Child-safety door interlocking mechanism prevents accidental access while running.",
-      icon: "Home",
-    },
-    {
-      title: "Heavy-Duty Stainless Steel",
-      desc: "Heavy-duty stainless steel chamber and sieves designed for 15+ years of daily use.",
-      icon: "Wrench",
+      title: "Child Safety Interlock",
+      desc: "An automatic safety interlock designed to help protect children and pets.",
+      icon: "Lock",
     },
   ];
 
@@ -112,47 +118,65 @@ export default function HomepageWhyCalvin({
   return (
     <section
       id="why-calvin"
-      className="relative z-10 border-b border-[#EAE3D8] bg-[#F7F3EB] px-5 py-14 sm:py-18"
+      className="relative z-10 border-b border-[#EAE3D8] bg-[#FBF8F4] px-4 sm:px-6 lg:px-8 py-14 sm:py-20"
       aria-labelledby="why-calvin-heading"
     >
       <div className="mx-auto max-w-7xl">
-        {/* Section Heading */}
-        <div className="text-center">
-          <h2
-            id="why-calvin-heading"
-            className="font-display text-2xl font-bold tracking-tight text-[#141211] sm:text-3xl lg:text-4xl"
-          >
-            {heading}
-          </h2>
-          <p className="mx-auto mt-2.5 max-w-2xl text-xs text-[#5E5854] sm:text-sm">
-            {subtitle}
-          </p>
-        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+          {/* Left Column — Editorial Introduction */}
+          <div className="lg:col-span-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#C82026]">
+              WHY CALVIN
+            </p>
+            <h2
+              id="why-calvin-heading"
+              className="mt-2.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#242424]"
+            >
+              {heading}
+            </h2>
+            <p className="mt-3 text-base sm:text-lg font-medium text-[#242424]">
+              Thoughtful engineering for fresh flour at home.
+            </p>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#5E5854]">
+              {subtitle}
+            </p>
+            <div className="mt-6 h-1 w-12 rounded-full bg-[#C82026]" aria-hidden="true" />
+          </div>
 
-        {/* Feature Columns Grid */}
-        <div className={`mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 ${pillars.length === 3 ? "lg:grid-cols-3" : pillars.length <= 2 ? "lg:grid-cols-2" : "lg:grid-cols-4"}`}>
-          {pillars.map((pillar, idx) => {
-            const Icon = pillar.icon && ICON_MAP[pillar.icon] ? ICON_MAP[pillar.icon] : iconFallbackList[idx % iconFallbackList.length];
+          {/* Right Column — 2x2 Editorial Feature Highlights */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-8">
+            {pillars.map((pillar, idx) => {
+              const Icon =
+                pillar.icon && ICON_MAP[pillar.icon]
+                  ? ICON_MAP[pillar.icon]
+                  : iconFallbackList[idx % iconFallbackList.length];
+              const numberLabel = String(idx + 1).padStart(2, "0");
 
-            return (
-              <div
-                key={`${pillar.title}-${idx}`}
-                className="flex flex-col items-center rounded-2xl border border-[#EAE3D8] bg-white p-6 text-center shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-[#D9B88F] hover:shadow-md"
-              >
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FAF7F2] text-[#BD2031] border border-[#EAE3D8] shadow-2xs">
-                  <Icon size={26} strokeWidth={1.75} />
+              return (
+                <div
+                  key={`${pillar.title}-${idx}`}
+                  className="group border-t border-[#E5DDD0] pt-5 transition-colors duration-200 hover:border-[#C82026]/50"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#C82026] border border-[#EAE3D8] transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-0.5">
+                      <Icon size={20} strokeWidth={1.75} />
+                    </div>
+                    <span className="text-[11px] font-bold tracking-[0.18em] text-[#C82026] tabular-nums">
+                      {numberLabel}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-4 font-display text-base sm:text-lg font-bold text-[#242424] transition-colors group-hover:text-[#C82026]">
+                    {pillar.title}
+                  </h3>
+
+                  <p className="mt-2 text-sm leading-relaxed text-[#5E5854]">
+                    {pillar.desc}
+                  </p>
                 </div>
-
-                <h3 className="mt-4 font-display text-base font-bold text-[#141211]">
-                  {pillar.title}
-                </h3>
-
-                <p className="mt-2 text-xs leading-relaxed text-[#5E5854]">
-                  {pillar.desc}
-                </p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
