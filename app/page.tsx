@@ -74,6 +74,7 @@ type SectionConfigItem = {
 
 const DEFAULT_SECTION_ORDER: SectionConfigItem[] = [
   { key: "hero_carousel", isEnabled: true, sortOrder: 1 },
+  { key: "emi_showcase", isEnabled: true, sortOrder: 1.5 },
   { key: "trust_strip", isEnabled: true, sortOrder: 2 },
   { key: "category_showcase", isEnabled: true, sortOrder: 3 },
   { key: "featured_products", isEnabled: true, sortOrder: 4 },
@@ -340,6 +341,15 @@ export default async function HomePage() {
   const activeSections = dynamicSections
     .filter((sec) => sec.isEnabled)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  // Ensure emi_showcase appears immediately after hero_carousel and before trust_strip
+  const emiIdx = activeSections.findIndex((s) => s.key === "emi_showcase");
+  const heroIdx = activeSections.findIndex((s) => s.key === "hero_carousel");
+  if (emiIdx !== -1 && heroIdx !== -1 && emiIdx !== heroIdx + 1) {
+    const [emiSec] = activeSections.splice(emiIdx, 1);
+    const newHeroIdx = activeSections.findIndex((s) => s.key === "hero_carousel");
+    activeSections.splice(newHeroIdx + 1, 0, emiSec);
+  }
 
   return (
     <main id="top" className="min-h-screen bg-[#FAF7F2] text-stone-900">
