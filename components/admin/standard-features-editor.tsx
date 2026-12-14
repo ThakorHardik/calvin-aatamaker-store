@@ -42,6 +42,8 @@ type AdminProductRow = {
   slug: string;
   price: number;
   image_url?: string;
+  image?: string;
+  images?: string[];
   short_description?: string | null;
   category_name?: string;
   is_active?: boolean;
@@ -139,6 +141,14 @@ export function StandardFeaturesEditor({
     );
   };
 
+  const updateProductSelectedImage = (productId: string, selectedImageUrl: string | null) => {
+    updateShowcaseProducts(
+      showcaseProducts.map((p) =>
+        p.productId === productId ? { ...p, selectedImageUrl } : p
+      )
+    );
+  };
+
   const addFeatureToProduct = (productId: string) => {
     const entry = showcaseProducts.find((p) => p.productId === productId);
     const current = Array.isArray(entry?.features) ? entry.features : [];
@@ -182,7 +192,7 @@ export function StandardFeaturesEditor({
         is_customisable: false,
         is_featured: Boolean(p.is_featured),
         category_name: p.category_name,
-        image: p.image_url || "/images/compact-atta-chakki.jpeg",
+        image: p.image_url || p.image || "/images/compact-atta-chakki.jpeg",
       })),
     [dbProducts]
   );
@@ -419,21 +429,102 @@ export function StandardFeaturesEditor({
             })}
           </div>
 
-          {activeConfigEntry && (
-            <div className="rounded-xl border border-stone-200 bg-white p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h5 className="text-xs font-bold text-stone-900">
-                  Features for:{" "}
-                  {dbProducts.find((p) => p.id === activeConfigEntry.productId)?.name}
-                </h5>
-                <button
-                  type="button"
-                  onClick={() => addFeatureToProduct(activeConfigEntry.productId)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#BD2031] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#991B2B]"
-                >
-                  <Plus size={12} /> Add Feature
-                </button>
-              </div>
+          {activeConfigEntry && (() => {
+            const activeProd = dbProducts.find((p) => p.id === activeConfigEntry.productId);
+            const galleryImages = activeProd?.images ?? [];
+            const defaultImg = activeProd?.image_url || activeProd?.image || "/images/compact-atta-chakki.jpeg";
+            const currentSelected = activeConfigEntry.selectedImageUrl || null;
+            const previewImg = currentSelected || defaultImg;
+
+            return (
+              <div className="rounded-xl border border-stone-200 bg-white p-3.5 space-y-4">
+                {/* SHOWCASE IMAGE */}
+                <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold uppercase tracking-wider text-stone-900">
+                        SHOWCASE IMAGE
+                      </h5>
+                      <p className="text-[11px] text-stone-500">
+                        Choose which product gallery image appears in the homepage Standard Features section.
+                      </p>
+                    </div>
+                    {currentSelected && (
+                      <button
+                        type="button"
+                        onClick={() => updateProductSelectedImage(activeConfigEntry.productId, null)}
+                        className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 hover:border-[#C82026] hover:text-[#C82026]"
+                      >
+                        Use Default Product Image
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+                    <div className="md:col-span-4 flex flex-col items-center rounded-xl border border-stone-200 bg-white p-3">
+                      <img
+                        src={previewImg}
+                        alt={activeProd?.name || "Selected showcase preview"}
+                        className="h-36 w-full object-contain"
+                      />
+                      <span className="mt-2 text-[10px] font-semibold text-stone-500">
+                        {currentSelected ? "Selected Gallery Image" : "Default Product Image"}
+                      </span>
+                    </div>
+
+                    <div className="md:col-span-8">
+                      {galleryImages.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-stone-300 bg-white p-4 text-xs text-stone-500">
+                          No gallery images found for {activeProd?.name || "this product"}. The default product image will be used.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                          {galleryImages.map((imgUrl, gIdx) => {
+                            const isSelected = currentSelected === imgUrl;
+                            return (
+                              <button
+                                key={`${imgUrl}-${gIdx}`}
+                                type="button"
+                                onClick={() =>
+                                  updateProductSelectedImage(activeConfigEntry.productId, imgUrl)
+                                }
+                                className={`relative flex flex-col items-center rounded-xl border p-1.5 bg-white transition ${
+                                  isSelected
+                                    ? "border-[#C82026] ring-2 ring-[#C82026]/20"
+                                    : "border-stone-200 hover:border-stone-300"
+                                }`}
+                              >
+                                <img
+                                  src={imgUrl}
+                                  alt={`${activeProd?.name || "Product"} gallery ${gIdx + 1}`}
+                                  className="h-16 w-full object-contain"
+                                />
+                                {isSelected && (
+                                  <span className="mt-1 rounded-full bg-[#C82026] px-2 py-0.5 text-[9px] font-bold text-white">
+                                    Selected
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <h5 className="text-xs font-bold text-stone-900">
+                    Features for: {activeProd?.name}
+                  </h5>
+                  <button
+                    type="button"
+                    onClick={() => addFeatureToProduct(activeConfigEntry.productId)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#BD2031] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#991B2B]"
+                  >
+                    <Plus size={12} /> Add Feature
+                  </button>
+                </div>
 
               {(activeConfigEntry.features ?? []).length === 0 && (
                 <p className="text-[11px] text-stone-500">
@@ -516,9 +607,10 @@ export function StandardFeaturesEditor({
                     </div>
                   </div>
                 ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
 

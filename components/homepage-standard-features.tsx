@@ -144,6 +144,7 @@ export type StandardFeaturesProductConfig = {
   productId: string;
   isEnabled?: boolean;
   sortOrder?: number;
+  selectedImageUrl?: string | null;
   features?: StandardFeatureItem[];
 };
 
@@ -155,6 +156,7 @@ export default function HomepageStandardFeatures({
   const [isPaused, setIsPaused] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [failedImageUrls, setFailedImageUrls] = useState<Record<string, boolean>>({});
   const touchStartX = useRef<number | null>(null);
 
   const badge =
@@ -209,10 +211,17 @@ export default function HomepageStandardFeatures({
             : [];
           return {
             product,
+            selectedImageUrl:
+              typeof entry.selectedImageUrl === "string" && entry.selectedImageUrl.trim().length > 0
+                ? entry.selectedImageUrl.trim()
+                : null,
             features: entryFeatures.length > 0 ? entryFeatures : globalFallbackFeatures,
           };
         })
-        .filter((s): s is { product: RealProduct; features: StandardFeatureItem[] } => s !== null);
+        .filter(
+          (s): s is { product: RealProduct; selectedImageUrl: string | null; features: StandardFeatureItem[] } =>
+            s !== null
+        );
 
       if (configured.length > 0) return configured;
     }
@@ -233,6 +242,7 @@ export default function HomepageStandardFeatures({
 
     return orderedProducts.map((product) => ({
       product,
+      selectedImageUrl: null,
       features: globalFallbackFeatures,
     }));
   }, [content?.showcaseProducts, content?.productId, products, globalFallbackFeatures]);
@@ -247,7 +257,13 @@ export default function HomepageStandardFeatures({
       ? content.customImageUrl.trim()
       : null;
 
+  const selectedSlideImage =
+    activeSlide?.selectedImageUrl && !failedImageUrls[activeSlide.selectedImageUrl]
+      ? activeSlide.selectedImageUrl
+      : null;
+
   const productImage =
+    selectedSlideImage ||
     selectedProduct?.image ||
     customImageUrl ||
     "/images/compact-atta-chakki.jpeg";
@@ -493,6 +509,11 @@ export default function HomepageStandardFeatures({
                     height={520}
                     className="max-h-[390px] w-auto object-contain drop-shadow-[0_22px_30px_rgba(20,18,17,0.22)] transition-transform duration-500 hover:scale-103"
                     priority={false}
+                    onError={() => {
+                      if (selectedSlideImage) {
+                        setFailedImageUrls((prev) => ({ ...prev, [selectedSlideImage]: true }));
+                      }
+                    }}
                   />
                 </div>
 
@@ -618,6 +639,11 @@ export default function HomepageStandardFeatures({
                   width={320}
                   height={420}
                   className="max-h-[310px] w-auto object-contain drop-shadow-[0_18px_24px_rgba(20,18,17,0.18)]"
+                  onError={() => {
+                    if (selectedSlideImage) {
+                      setFailedImageUrls((prev) => ({ ...prev, [selectedSlideImage]: true }));
+                    }
+                  }}
                 />
               </div>
 

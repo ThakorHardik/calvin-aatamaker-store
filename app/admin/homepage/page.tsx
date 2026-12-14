@@ -115,6 +115,7 @@ type DbProduct = {
   stock_quantity: number;
   is_featured: boolean;
   image: string;
+  images?: string[];
 };
 
 type DbCategory = {
@@ -622,13 +623,15 @@ export default function AdminHomepageCMSPage() {
 
       const mappedProducts: DbProduct[] = ((prodData || []) as unknown as RawProductData[]).map((p) => {
         const sortedImgs = [...(p.product_images || [])].sort((a) => (a.is_primary ? -1 : 1));
-        const primaryPath = sortedImgs[0]?.storage_path;
-        let imgUrl = "/images/compact-atta-chakki.jpeg";
-        if (primaryPath) {
-          imgUrl = primaryPath.startsWith("http")
-            ? primaryPath
-            : `${supabaseUrl}/storage/v1/object/public/product-media/${primaryPath.replace(/^product-media\//, "")}`;
-        }
+        const resolvedImages = sortedImgs
+          .map((img) => img.storage_path)
+          .filter((path): path is string => Boolean(path))
+          .map((path) =>
+            path.startsWith("http")
+              ? path
+              : `${supabaseUrl}/storage/v1/object/public/product-media/${path.replace(/^product-media\//, "")}`
+          );
+        const imgUrl = resolvedImages[0] || "/images/compact-atta-chakki.jpeg";
         return {
           id: p.id,
           name: p.name,
@@ -638,6 +641,7 @@ export default function AdminHomepageCMSPage() {
           stock_quantity: Number(p.stock_quantity) || 0,
           is_featured: Boolean(p.is_featured),
           image: imgUrl,
+          images: resolvedImages,
         };
       });
 
