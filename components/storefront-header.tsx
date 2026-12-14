@@ -630,22 +630,22 @@ export default function StorefrontHeader({
                                   onClick={() => setCategoriesOpen(false)}
                                   className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
                                     isSelected
-                                      ? "bg-white text-[#C82026] shadow-xs border border-[#E5E0D8]"
-                                      : "text-[#252525] hover:bg-white/70 hover:text-[#C82026]"
+                                      ? "bg-[#FFF5F5] text-[#C82026] border border-[#F3D2D4]"
+                                      : "text-[#1E2420] hover:bg-white hover:text-[#C82026]"
                                   }`}
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="h-7 w-7 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
+                                    <div className="h-8 w-8 shrink-0 overflow-hidden flex items-center justify-center">
                                       {cat.imageUrl ? (
                                         // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-cover" />
+                                        <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-contain" />
                                       ) : (
-                                        <span className="text-[8px] font-bold text-[#C82026]">
+                                        <span className="text-[9px] font-bold text-[#C82026]">
                                           {cat.name.slice(0, 2).toUpperCase()}
                                         </span>
                                       )}
                                     </div>
-                                    <span className="truncate">{cat.name}</span>
+                                    <span className="leading-snug break-words text-[#1E2420]">{cat.name}</span>
                                   </div>
                                   {hasChildren && (
                                     <ChevronDown size={13} className="-rotate-90 shrink-0 opacity-60" />
@@ -678,7 +678,7 @@ export default function StorefrontHeader({
                                 </div>
 
                                 {subCats.length > 0 ? (
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                                     {subCats.map((sub) => {
                                       const nestedCount = categories.filter((n) => n.parent_id === sub.id).length;
                                       return (
@@ -686,15 +686,15 @@ export default function StorefrontHeader({
                                           key={sub.id}
                                           href={`/categories/${sub.slug}`}
                                           onClick={() => setCategoriesOpen(false)}
-                                          className="group rounded-xl border border-[#EEEEEE] bg-[#FAF8F4]/50 overflow-hidden transition hover:border-[#C82026]/50 hover:shadow-sm"
+                                          className="group rounded-xl p-2 bg-white transition hover:bg-[#FAF8F4]"
                                         >
-                                          <div className="aspect-[4/3] w-full bg-[#F3EFE7] overflow-hidden flex items-center justify-center">
+                                          <div className="aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
                                             {sub.imageUrl ? (
                                               // eslint-disable-next-line @next/next/no-img-element
                                               <img
                                                 src={sub.imageUrl}
                                                 alt={sub.name}
-                                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                                               />
                                             ) : (
                                               <span className="text-[11px] font-bold tracking-wider text-[#8E6F4E]">
@@ -702,8 +702,8 @@ export default function StorefrontHeader({
                                               </span>
                                             )}
                                           </div>
-                                          <div className="p-2.5 flex items-center justify-between gap-1.5">
-                                            <span className="text-xs font-semibold text-[#252525] group-hover:text-[#C82026] line-clamp-2">
+                                          <div className="pt-2 flex items-center justify-center gap-1 text-center">
+                                            <span className="text-xs font-semibold text-[#1E2420] group-hover:text-[#C82026] leading-snug">
                                               {sub.name}
                                             </span>
                                             {nestedCount > 0 && (
