@@ -34,6 +34,21 @@ const DEFAULT_FLOUR_MILL_CATEGORY_KEYWORDS = [
   "vaccume-flour-mill",
 ];
 
+const FALLBACK_MODEL_DESCRIPTIONS: Record<string, string> = {
+  "nature luxe":
+    "A personal touch for your kitchen, with a design made to feel uniquely yours.",
+  "nature luxe vaccume":
+    "A modern flour-milling companion with a streamlined look for everyday kitchens.",
+  zenith:
+    "An everyday essential designed to bring fresh, home-ground flour into your routine.",
+  "zenith vaccume":
+    "A refined vacuum flour mill for a more considered kitchen setup.",
+  "calvin neo":
+    "Simple, practical and designed to fit naturally into everyday home life.",
+  "calvin neo vaccume":
+    "A contemporary take on home flour milling, designed for everyday convenience.",
+};
+
 function formatINR(amount: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -61,7 +76,7 @@ export default function HomepageExploreModels({
   const isEnabled = config?.enabled !== false;
   const heading = config?.heading?.trim() || "EXPLORE OUR MODELS";
   const description =
-    config?.description?.trim() || "Discover the perfect flour mill for your home.";
+    config?.description?.trim() || "Find the perfect Aatamaker for your home.";
 
   const orderedProducts = useMemo(() => {
     const enabledSet =
@@ -215,26 +230,29 @@ export default function HomepageExploreModels({
       aria-label={heading}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="bg-[#FAF8F4] py-14 sm:py-20 border-t border-[#ECE7DF] overflow-x-hidden focus:outline-none"
+      className="bg-[#FBF8F4] py-14 sm:py-20 border-t border-[#ECE7DF] overflow-x-hidden focus:outline-none"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-12">
           <div className="max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8E6F4E]">
+            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#C82026]">
               CALVIN COLLECTION
             </p>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight text-[#1E2420]">
+            <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#242424]">
               {heading}
             </h2>
-            <p className="mt-2.5 text-sm sm:text-base text-[#5A625C] leading-relaxed">
+            <p className="mt-2.5 text-base sm:text-lg font-medium text-[#242424]">
               {description}
+            </p>
+            <p className="mt-1.5 text-sm text-[#6B6661] leading-relaxed">
+              Thoughtfully designed flour mills that bring freshness and convenience to your everyday kitchen.
             </p>
           </div>
 
           {orderedProducts.length > 1 && (
             <div className="flex items-center gap-3 self-start sm:self-end">
-              <span className="text-xs font-medium tracking-wider text-[#6D746F] tabular-nums">
+              <span className="text-xs font-semibold tracking-wider text-[#6B6661] tabular-nums">
                 {String(safeIndex + 1).padStart(2, "0")} /{" "}
                 {String(orderedProducts.length).padStart(2, "0")}
               </span>
@@ -243,7 +261,7 @@ export default function HomepageExploreModels({
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous model"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#1E2420] shadow-sm transition hover:border-[#1E2420] hover:bg-[#1E2420] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E2420]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -251,7 +269,7 @@ export default function HomepageExploreModels({
                   type="button"
                   onClick={goNext}
                   aria-label="Next model"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#1E2420] shadow-sm transition hover:border-[#1E2420] hover:bg-[#1E2420] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E2420]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -276,64 +294,75 @@ export default function HomepageExploreModels({
       >
         {orderedProducts.map((item, idx) => {
           const isActive = idx === safeIndex;
+          const displayDescription =
+            item.short_description?.trim() ||
+            FALLBACK_MODEL_DESCRIPTIONS[item.name.trim().toLowerCase()] ||
+            "";
           return (
             <article
               key={item.id}
               data-slide-index={idx}
               aria-hidden={!isActive}
-              className={`snap-center shrink-0 w-[86%] sm:w-[82%] lg:w-[78%] max-w-[1040px] rounded-2xl border border-[#E5E0D8] bg-white shadow-[0_14px_40px_rgba(30,36,32,0.06)] overflow-hidden transition-opacity duration-300 ${
-                isActive ? "opacity-100" : "opacity-75 hover:opacity-95"
+              className={`snap-center shrink-0 w-[92%] sm:w-[86%] lg:w-[82%] max-w-[1080px] transition-opacity duration-300 ${
+                isActive ? "opacity-100" : "opacity-45 hover:opacity-80"
               }`}
             >
-              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                {/* Large Product Image */}
-                <div className="lg:col-span-7 bg-[#F5F2EB] flex items-center justify-center p-6 sm:p-10 lg:p-12 min-h-[240px] sm:min-h-[320px] lg:min-h-[420px]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 sm:gap-8 lg:gap-12">
+                {/* Large Product Image (Open Editorial Stage, No Box Border) */}
+                <div className="lg:col-span-7 relative flex items-center justify-center p-4 sm:p-8 min-h-[260px] sm:min-h-[340px] lg:min-h-[440px]">
+                  <div
+                    className="pointer-events-none absolute inset-6 rounded-full bg-radial from-[#EDE3D6]/55 via-[#F5EFE6]/25 to-transparent blur-2xl"
+                    aria-hidden="true"
+                  />
                   {item.image ? (
                     <img
                       src={item.image}
                       alt={item.name}
                       draggable={false}
-                      className="max-h-[240px] sm:max-h-[300px] lg:max-h-[360px] w-auto object-contain select-none transition-transform duration-500"
+                      className="relative z-10 max-h-[250px] sm:max-h-[320px] lg:max-h-[400px] w-auto object-contain select-none drop-shadow-[0_20px_28px_rgba(36,36,36,0.12)] transition-transform duration-500"
                     />
                   ) : (
-                    <div className="flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#D6CFC3] text-xs text-[#7D847E]">
+                    <div className="relative z-10 flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#D6CFC3] text-xs text-[#7D847E]">
                       Product Image
                     </div>
                   )}
                 </div>
 
                 {/* Model Information */}
-                <div className="lg:col-span-5 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
+                <div className="lg:col-span-5 px-2 sm:px-4 lg:px-0 flex flex-col justify-center gap-4">
                   <div>
                     {item.category_name && (
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8E6F4E]">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
                         {item.category_name}
                       </p>
                     )}
 
-                    <h3 className="mt-2.5 text-2xl sm:text-3xl font-semibold tracking-tight text-[#1E2420]">
+                    <h3 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#242424]">
                       {item.name}
                     </h3>
 
-                    {item.short_description && (
-                      <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#5A625C] line-clamp-3">
-                        {item.short_description}
+                    {displayDescription && (
+                      <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#5E5854]">
+                        {displayDescription}
                       </p>
                     )}
 
-                    <p className="mt-5 text-xl sm:text-2xl font-semibold text-[#1E2420] tabular-nums">
+                    <p className="mt-5 text-2xl sm:text-3xl font-bold text-[#242424] tabular-nums">
                       {formatINR(item.price)}
                     </p>
                   </div>
 
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-col items-start gap-2.5">
                     <Link
                       href={`/products/${item.slug}`}
-                      className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1E2420] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#323A35] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E2420]"
+                      className="inline-flex w-full sm:w-auto min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#C82026] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#A6191E] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026] focus-visible:ring-offset-2"
                     >
                       View Details
                       <ArrowRight className="h-4 w-4" />
                     </Link>
+                    <p className="text-xs text-[#6B6661]">
+                      Explore features, specifications and more.
+                    </p>
                   </div>
                 </div>
               </div>
