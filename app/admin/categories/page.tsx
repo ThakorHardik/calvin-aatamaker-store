@@ -234,6 +234,18 @@ export default function AdminCategoriesPage() {
     setIsDialogOpen(true);
   }
 
+  function handleOpenCreateSubcategory(parentId: string) {
+    setEditingCategory(null);
+    setFormData({
+      ...defaultForm,
+      parent_id: parentId,
+      sort_order: categories.filter((c) => c.parent_id === parentId).length + 1,
+    });
+    setImageFile(null);
+    setImagePreview(null);
+    setIsDialogOpen(true);
+  }
+
   function handleOpenEdit(cat: Category) {
     setEditingCategory(cat);
     setFormData({
@@ -841,6 +853,15 @@ export default function AdminCategoriesPage() {
                 >
                   <Package size={15} />
                 </button>
+                {!cat.parent_id && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateSubcategory(cat.id)}
+                    className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-[#bf1e2e] hover:bg-rose-50 transition"
+                  >
+                    + Subcategory
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
