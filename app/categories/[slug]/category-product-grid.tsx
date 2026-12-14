@@ -125,7 +125,7 @@ export default function CategoryProductGrid({
       )}
 
       {/* Product Cards Grid */}
-      <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
         {products.map((product) => {
           const dimensions = product.dimensions_cm ?? {};
           const isAvailable = product.stock_quantity > 0;
@@ -138,7 +138,7 @@ export default function CategoryProductGrid({
               {/* Photo Area */}
               <Link
                 href={`/products/${product.slug}`}
-                className="relative block aspect-square overflow-hidden bg-[#FAF8F5]"
+                className="relative block aspect-[4/5] overflow-hidden bg-white border-b border-[#F3EFE7]"
               >
                 <div className="absolute left-3.5 top-3.5 z-10 flex flex-wrap gap-1.5">
                   {product.is_featured && (
@@ -217,9 +217,19 @@ export default function CategoryProductGrid({
                       {product.compare_at_price &&
                         Number(product.compare_at_price) >
                           Number(product.price) && (
-                          <span className="text-xs text-[#8A827D] line-through">
-                            {formatINR(Number(product.compare_at_price))}
-                          </span>
+                          <>
+                            <span className="text-xs text-[#8A827D] line-through">
+                              {formatINR(Number(product.compare_at_price))}
+                            </span>
+                            <span className="rounded bg-[#FFF1F1] px-1.5 py-0.5 text-[10px] font-bold text-[#BD2031]">
+                              {Math.round(
+                                ((Number(product.compare_at_price) - Number(product.price)) /
+                                  Number(product.compare_at_price)) *
+                                  100
+                              )}
+                              % OFF
+                            </span>
+                          </>
                         )}
                     </div>
                     <span
