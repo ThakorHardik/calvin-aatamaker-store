@@ -292,19 +292,31 @@ export default function HomepageExploreModels({
         </div>
       </div>
 
-      {/* Horizontal Carousel Track */}
-      <div
-        ref={trackRef}
-        onScroll={handleScroll}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={stopDrag}
-        onMouseLeave={stopDrag}
-        role="region"
-        aria-roledescription="carousel"
-        aria-label="Flour mill models"
-        className="flex gap-4 sm:gap-6 lg:gap-8 overflow-x-auto snap-x snap-mandatory scroll-smooth px-4 sm:px-8 lg:px-[10%] pb-4 cursor-grab active:cursor-grabbing [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-      >
+      {/* Horizontal Carousel Track with Extreme-Side Arrows */}
+      <div className="relative mx-auto max-w-[1400px]">
+        {orderedProducts.length > 1 && (
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous model"
+            className="hidden md:inline-flex absolute left-3 lg:left-5 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        )}
+
+        <div
+          ref={trackRef}
+          onScroll={handleScroll}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={stopDrag}
+          onMouseLeave={stopDrag}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Flour mill models"
+          className="flex gap-4 sm:gap-6 lg:gap-8 overflow-x-auto snap-x snap-mandatory scroll-smooth px-4 sm:px-8 md:px-16 lg:px-20 pb-4 cursor-grab active:cursor-grabbing [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
         {orderedProducts.map((item, idx) => {
           const isActive = idx === safeIndex;
           const displayDescription =
@@ -334,23 +346,12 @@ export default function HomepageExploreModels({
                   <div
                     onMouseEnter={() => setHoveredProductId(item.id)}
                     onMouseLeave={() => setHoveredProductId((prev) => (prev === item.id ? null : prev))}
-                    className="relative flex w-full items-center justify-center p-4 sm:px-14 sm:py-8 min-h-[260px] sm:min-h-[340px] lg:min-h-[440px]"
+                    className="relative flex w-full items-center justify-center p-4 sm:p-8 min-h-[260px] sm:min-h-[340px] lg:min-h-[440px]"
                   >
                     <div
                       className="pointer-events-none absolute inset-6 rounded-full bg-radial from-[#EDE3D6]/55 via-[#F5EFE6]/25 to-transparent blur-2xl"
                       aria-hidden="true"
                     />
-
-                    {orderedProducts.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={goPrev}
-                        aria-label="Previous model"
-                        className="hidden sm:inline-flex absolute left-2 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-                    )}
 
                     {activeImgSrc ? (
                       <img
@@ -366,40 +367,7 @@ export default function HomepageExploreModels({
                         Product Image
                       </div>
                     )}
-
-                    {orderedProducts.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={goNext}
-                        aria-label="Next model"
-                        className="hidden sm:inline-flex absolute right-2 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    )}
                   </div>
-
-                  {/* Mobile-only balanced arrows directly below image */}
-                  {orderedProducts.length > 1 && (
-                    <div className="mt-2 flex sm:hidden items-center justify-center gap-4">
-                      <button
-                        type="button"
-                        onClick={goPrev}
-                        aria-label="Previous model"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={goNext}
-                        aria-label="Next model"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {/* Model Information */}
@@ -443,7 +411,41 @@ export default function HomepageExploreModels({
             </article>
           );
         })}
+        </div>
+
+        {orderedProducts.length > 1 && (
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next model"
+            className="hidden md:inline-flex absolute right-3 lg:right-5 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        )}
       </div>
+
+      {/* Mobile-only balanced arrows below complete product showcase */}
+      {orderedProducts.length > 1 && (
+        <div className="mt-4 flex md:hidden items-center justify-center gap-4">
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous model"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next model"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Pagination Dots */}
       {orderedProducts.length > 1 && (
