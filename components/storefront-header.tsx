@@ -62,6 +62,7 @@ export default function StorefrontHeader({
     };
   }, [mobileMenuOpen, searchOpen]);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [activeMegaCatId, setActiveMegaCatId] = useState<string | null>(null);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [expandedMobileCatId, setExpandedMobileCatId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; imageUrl: string | null; parent_id?: string | null }>>([]);
@@ -587,81 +588,152 @@ export default function StorefrontHeader({
                 </button>
 
                 {categoriesOpen && (
-                  <div className="absolute left-0 top-full pt-2 z-50 w-[560px] max-w-[90vw]">
-                    <div className="rounded-xl border border-[#EEEEEE] bg-white p-4 shadow-xl text-[#252525]">
-                      <div className="flex items-center justify-between border-b border-[#EEEEEE] pb-2.5 mb-3">
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#C82026]">
-                          Explore Our Categories
-                        </span>
-                        <Link
-                          href="/products"
-                          onClick={() => setCategoriesOpen(false)}
-                          className="text-xs font-semibold text-[#C82026] hover:underline"
-                        >
-                          View All Products →
-                        </Link>
-                      </div>
-                      {categories.length > 0 ? (
-                        <div className="grid grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
-                          {categories
-                            .filter((cat) => !cat.parent_id)
-                            .map((cat) => {
-                              const subs = categories.filter((s) => s.parent_id === cat.id);
+                  <div className="fixed left-1/2 -translate-x-1/2 top-[116px] z-50 w-[min(94vw,940px)] max-h-[min(76vh,540px)] overflow-hidden rounded-2xl border border-[#E5E0D8] bg-white shadow-2xl flex">
+                    {(() => {
+                      const mainCats = categories.filter((c) => !c.parent_id);
+                      const selectedMain =
+                        mainCats.find((c) => c.id === activeMegaCatId) || mainCats[0] || null;
+                      const subCats = selectedMain
+                        ? categories.filter((s) => s.parent_id === selectedMain.id)
+                        : [];
+
+                      if (mainCats.length === 0) {
+                        return (
+                          <div className="p-6 w-full text-center">
+                            <Link
+                              href="/products"
+                              onClick={() => setCategoriesOpen(false)}
+                              className="text-sm font-semibold text-[#C82026] hover:underline"
+                            >
+                              View All Products →
+                            </Link>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <>
+                          {/* LEFT PANE: Main Categories */}
+                          <div className="w-64 shrink-0 border-r border-[#EEEEEE] bg-[#FAF8F4] p-3 overflow-y-auto space-y-1">
+                            <p className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8E6F4E]">
+                              Main Categories
+                            </p>
+                            {mainCats.map((cat) => {
+                              const isSelected = selectedMain?.id === cat.id;
+                              const hasChildren = categories.some((s) => s.parent_id === cat.id);
                               return (
-                                <div
+                                <Link
                                   key={cat.id}
-                                  className="rounded-lg border border-[#EEEEEE] bg-[#FFF8F7]/60 p-2.5 flex flex-col gap-2"
+                                  href={`/categories/${cat.slug}`}
+                                  onMouseEnter={() => setActiveMegaCatId(cat.id)}
+                                  onFocus={() => setActiveMegaCatId(cat.id)}
+                                  onClick={() => setCategoriesOpen(false)}
+                                  className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                                    isSelected
+                                      ? "bg-white text-[#C82026] shadow-xs border border-[#E5E0D8]"
+                                      : "text-[#252525] hover:bg-white/70 hover:text-[#C82026]"
+                                  }`}
                                 >
-                                  <Link
-                                    href={`/categories/${cat.slug}`}
-                                    onClick={() => setCategoriesOpen(false)}
-                                    className="group flex items-center gap-2.5 hover:text-[#C82026] transition-colors"
-                                  >
-                                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="h-7 w-7 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
                                       {cat.imageUrl ? (
                                         // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                          src={cat.imageUrl}
-                                          alt={cat.name}
-                                          className="h-full w-full object-cover"
-                                        />
+                                        <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-cover" />
                                       ) : (
-                                        <span className="text-[10px] font-bold text-[#C82026]">CALVIN</span>
+                                        <span className="text-[8px] font-bold text-[#C82026]">
+                                          {cat.name.slice(0, 2).toUpperCase()}
+                                        </span>
                                       )}
                                     </div>
-                                    <span className="text-xs font-bold text-[#252525] group-hover:text-[#C82026]">
-                                      {cat.name}
-                                    </span>
-                                  </Link>
-                                  {subs.length > 0 && (
-                                    <ul className="space-y-1 pl-2.5 border-l-2 border-[#C82026]/20">
-                                      {subs.map((sub) => (
-                                        <li key={sub.id}>
-                                          <Link
-                                            href={`/categories/${sub.slug}`}
-                                            onClick={() => setCategoriesOpen(false)}
-                                            className="block py-0.5 text-[11px] font-medium text-[#5A5A5A] hover:text-[#C82026]"
-                                          >
-                                            {sub.name}
-                                          </Link>
-                                        </li>
-                                      ))}
-                                    </ul>
+                                    <span className="truncate">{cat.name}</span>
+                                  </div>
+                                  {hasChildren && (
+                                    <ChevronDown size={13} className="-rotate-90 shrink-0 opacity-60" />
                                   )}
-                                </div>
+                                </Link>
                               );
                             })}
-                        </div>
-                      ) : (
-                        <Link
-                          href="/products"
-                          onClick={() => setCategoriesOpen(false)}
-                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[#252525] hover:bg-[#FFF8F7]"
-                        >
-                          Browse All Products
-                        </Link>
-                      )}
-                    </div>
+                          </div>
+
+                          {/* RIGHT PANE: Subcategories with Images */}
+                          <div className="flex-1 p-5 overflow-y-auto bg-white">
+                            {selectedMain && (
+                              <>
+                                <div className="flex items-center justify-between gap-4 pb-3.5 mb-4 border-b border-[#EEEEEE]">
+                                  <div>
+                                    <h3 className="text-sm font-bold uppercase tracking-wider text-[#1E2420]">
+                                      {selectedMain.name}
+                                    </h3>
+                                    <p className="text-xs text-[#737373] mt-0.5">
+                                      Explore our {selectedMain.name} collection
+                                    </p>
+                                  </div>
+                                  <Link
+                                    href={`/categories/${selectedMain.slug}`}
+                                    onClick={() => setCategoriesOpen(false)}
+                                    className="shrink-0 text-xs font-semibold text-[#C82026] hover:underline"
+                                  >
+                                    View All →
+                                  </Link>
+                                </div>
+
+                                {subCats.length > 0 ? (
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                                    {subCats.map((sub) => {
+                                      const nestedCount = categories.filter((n) => n.parent_id === sub.id).length;
+                                      return (
+                                        <Link
+                                          key={sub.id}
+                                          href={`/categories/${sub.slug}`}
+                                          onClick={() => setCategoriesOpen(false)}
+                                          className="group rounded-xl border border-[#EEEEEE] bg-[#FAF8F4]/50 overflow-hidden transition hover:border-[#C82026]/50 hover:shadow-sm"
+                                        >
+                                          <div className="aspect-[4/3] w-full bg-[#F3EFE7] overflow-hidden flex items-center justify-center">
+                                            {sub.imageUrl ? (
+                                              // eslint-disable-next-line @next/next/no-img-element
+                                              <img
+                                                src={sub.imageUrl}
+                                                alt={sub.name}
+                                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                              />
+                                            ) : (
+                                              <span className="text-[11px] font-bold tracking-wider text-[#8E6F4E]">
+                                                CALVIN
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="p-2.5 flex items-center justify-between gap-1.5">
+                                            <span className="text-xs font-semibold text-[#252525] group-hover:text-[#C82026] line-clamp-2">
+                                              {sub.name}
+                                            </span>
+                                            {nestedCount > 0 && (
+                                              <ChevronDown size={12} className="-rotate-90 shrink-0 text-[#8E6F4E]" />
+                                            )}
+                                          </div>
+                                        </Link>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="rounded-xl border border-[#EEEEEE] bg-[#FAF8F4] p-6 text-center">
+                                    <p className="text-xs text-[#5A5A5A] mb-3">
+                                      Browse all products in {selectedMain.name}.
+                                    </p>
+                                    <Link
+                                      href={`/categories/${selectedMain.slug}`}
+                                      onClick={() => setCategoriesOpen(false)}
+                                      className="inline-flex items-center gap-1.5 rounded-full bg-[#C82026] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a9191e]"
+                                    >
+                                      Explore {selectedMain.name} →
+                                    </Link>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
