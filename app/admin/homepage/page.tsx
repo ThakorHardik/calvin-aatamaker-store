@@ -33,6 +33,7 @@ import type { CategoryCollectionConfigItem } from "@/components/storefront/homep
 import { strVal, ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
 import ExploreModelsEditor from "@/components/admin/explore-models-editor";
 import { StandardFeaturesEditor } from "@/components/admin/standard-features-editor";
+import { ProductFinderEditor } from "@/components/admin/product-finder-editor";
 
 export type SectionType =
   | "announcement_bar"
@@ -2774,6 +2775,11 @@ export default function AdminHomepageCMSPage() {
             {/* 10. Complete Product Finder Management */}
             {editingSection.key === "product_finder" && (
               <div className="space-y-4">
+                <ProductFinderEditor
+                  editingContent={editingContent}
+                  setEditingContent={setEditingContent}
+                  dbProducts={dbProducts}
+                />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
