@@ -15,8 +15,8 @@
   display: flex;
   width: max-content;
   gap: 1rem;
-  padding: 0.5rem 0;
-  animation: emiMarquee 32s linear infinite;
+  padding: 0.5rem 1rem 0.5rem 0;
+  animation: emiMarquee 34s linear infinite;
 }
 
 .marqueeViewport:hover .marqueeTrack,

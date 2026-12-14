@@ -648,31 +648,32 @@ export default function HomepageHero({
           </div>
 
           {banners.length > 1 && (
-            <div className={styles.controls}>
-              <div className={styles.dots} role="tablist" aria-label="Promotional banners">
-                {banners.map((item, index) => (
+            <div
+              className="flex items-center justify-center gap-2 py-2.5 bg-white"
+              role="tablist"
+              aria-label="Promotional banners"
+            >
+              {banners.map((item, index) => {
+                const active = index === activeIndex;
+                return (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
-                    aria-selected={index === activeIndex}
+                    aria-selected={active}
                     aria-label={`Show banner ${index + 1}: ${item.title}`}
-                    className={index === activeIndex ? `${styles.dot} ${styles.dotActive}` : styles.dot}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      active
+                        ? "w-6 bg-[#C82026]"
+                        : "w-2 bg-[#D6CFC3] hover:bg-[#9E9689]"
+                    }`}
                     onClick={() => {
                       setActiveIndex(index);
                       setMediaFailed(false);
                     }}
                   />
-                ))}
-              </div>
-              <div className={styles.counterAndArrows}>
-                <button className={styles.arrowButton} type="button" onClick={showPrevious} aria-label="Previous promotion">
-                  <ArrowLeft size={16} />
-                </button>
-                <button className={styles.arrowButton} type="button" onClick={showNext} aria-label="Next promotion">
-                  <ArrowRight size={16} />
-                </button>
-              </div>
+                );
+              })}
             </div>
           )}
         </section>

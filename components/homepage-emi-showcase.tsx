@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CreditCard } from "lucide-react";
 import styles from "./homepage-emi-showcase.module.css";
 
 export type EmiBankItem = {
@@ -116,9 +117,10 @@ export default function HomepageEmiShowcase({
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <h2
           id="emi-showcase-heading"
-          className="text-center text-lg sm:text-2xl font-bold tracking-tight text-[#141211] mb-6 sm:mb-7"
+          className="flex items-center justify-center gap-2 text-center text-base sm:text-xl font-semibold tracking-tight text-[#1E2420] mb-5 sm:mb-6"
         >
-          {headline}
+          <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 text-[#C82026] shrink-0" />
+          <span>{headline.replace(/^💳\s*/, "")}</span>
         </h2>
       </div>
 
@@ -132,7 +134,7 @@ export default function HomepageEmiShowcase({
             <div
               key={`${bank.id}-${idx}`}
               aria-hidden={idx >= displayBanks.length}
-              className="flex shrink-0 items-center gap-3 rounded-2xl border border-[#E6E0D6] bg-white px-4 py-3 shadow-[0_4px_14px_rgba(20,18,17,0.04)] w-[185px] h-[84px] sm:w-[250px] sm:h-[108px]"
+              className="flex shrink-0 items-center gap-3.5 rounded-xl border border-[#EAE3D8] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(20,18,17,0.04)] w-[190px] h-[82px] sm:w-[235px] sm:h-[96px] lg:w-[252px] lg:h-[104px]"
             >
               <div className="flex h-11 w-14 sm:h-14 sm:w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#FAF8F4] p-1.5">
                 {bank.logoUrl ? (
