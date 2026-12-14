@@ -464,16 +464,40 @@ export default function HomepageStandardFeatures({
                 className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[280px] h-[340px] rounded-full bg-radial from-[#BD2031]/12 via-[#E6D7C3]/20 to-transparent blur-2xl pointer-events-none ${styles.pedestalGlowRing}`}
               />
 
-              {/* Central Floating Product Stage */}
-              <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
-                <Image
-                  src={productImage}
-                  alt={imageAlt}
-                  width={400}
-                  height={520}
-                  className="max-h-[390px] w-auto object-contain drop-shadow-[0_22px_30px_rgba(20,18,17,0.22)] transition-transform duration-500 hover:scale-103"
-                  priority={false}
-                />
+              {/* Central Floating Product Stage with Side Arrows */}
+              <div className="relative z-10 flex w-full items-center justify-center px-10">
+                {slides.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Previous product"
+                    className="absolute left-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                )}
+
+                <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
+                  <Image
+                    src={productImage}
+                    alt={imageAlt}
+                    width={400}
+                    height={520}
+                    className="max-h-[390px] w-auto object-contain drop-shadow-[0_22px_30px_rgba(20,18,17,0.22)] transition-transform duration-500 hover:scale-103"
+                    priority={false}
+                  />
+                </div>
+
+                {slides.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Next product"
+                    className="absolute right-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                )}
               </div>
 
               {/* Dynamic Pedestal Ground Shadow */}
@@ -566,15 +590,39 @@ export default function HomepageStandardFeatures({
             {/* Ambient Background Aura */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-radial from-[#BD2031]/10 via-[#E6D7C3]/15 to-transparent blur-xl pointer-events-none" />
 
-            {/* Floating Machine Image */}
-            <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
-              <Image
-                src={productImage}
-                alt={imageAlt}
-                width={320}
-                height={420}
-                className="max-h-[310px] w-auto object-contain drop-shadow-[0_18px_24px_rgba(20,18,17,0.18)]"
-              />
+            {/* Floating Machine Image with Side Arrows */}
+            <div className="relative z-10 flex w-full items-center justify-center px-10">
+              {slides.length > 1 && (
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous product"
+                  className="absolute left-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+              )}
+
+              <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
+                <Image
+                  src={productImage}
+                  alt={imageAlt}
+                  width={320}
+                  height={420}
+                  className="max-h-[310px] w-auto object-contain drop-shadow-[0_18px_24px_rgba(20,18,17,0.18)]"
+                />
+              </div>
+
+              {slides.length > 1 && (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next product"
+                  className="absolute right-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              )}
             </div>
 
             {/* Floor Shadow */}
