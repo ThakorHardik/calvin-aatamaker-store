@@ -186,50 +186,58 @@ export default function HomepageProductCollection({
       )}
 
       <div className="mx-auto max-w-7xl">
-        {/* Section Header with Accent Lines */}
-        <div className="mb-10 flex items-center justify-center gap-4 text-center">
-          <span className="hidden h-px w-20 bg-[#BD2031]/40 sm:block sm:w-32" />
-          <h2
-            id="bestsellers-heading"
-            className="font-display text-2xl font-bold tracking-tight text-[#141211] sm:text-3xl lg:text-4xl"
-          >
-            {sectionTitle}
-          </h2>
-          <span className="hidden h-px w-20 bg-[#BD2031]/40 sm:block sm:w-32" />
+        {/* Section Header */}
+        <div className="mb-8 sm:mb-12 text-center">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#C82026]">
+            CURATED FAVORITES
+          </p>
+          <div className="mt-2 flex items-center justify-center gap-4">
+            <span className="hidden h-px w-16 bg-[#C82026]/30 sm:block sm:w-24" />
+            <h2
+              id="bestsellers-heading"
+              className="font-display text-2xl font-bold tracking-tight text-[#141211] sm:text-3xl lg:text-4xl"
+            >
+              {sectionTitle}
+            </h2>
+            <span className="hidden h-px w-16 bg-[#C82026]/30 sm:block sm:w-24" />
+          </div>
+          <p className="mx-auto mt-2.5 max-w-xl text-xs leading-relaxed text-[#5E5854] sm:text-sm">
+            Our most trusted domestic flour mills, crafted for daily fresh, nutrient-rich atta.
+          </p>
         </div>
 
-        {/* Best Sellers Unified 4-Column Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 items-stretch">
+        {/* Best Sellers Responsive Grid */}
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6 items-stretch">
           {/* --------------------------------------------------------------
-              1. EDITORIAL TAGLINE FEATURE CARD (Column 1, Row 1)
+              1. EDITORIAL TAGLINE FEATURE CARD
              -------------------------------------------------------------- */}
-          <div className="col-span-1 sm:col-span-2 lg:col-span-1 relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#EEEEEE] bg-white p-5 sm:p-7 shadow-xs">
-            <div className="absolute inset-x-0 top-0 h-1.5 bg-[#C82026]" aria-hidden="true" />
+          <div className="col-span-1 min-[380px]:col-span-2 md:col-span-3 xl:col-span-1 relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#EAE3D8]/90 bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(20,18,17,0.03)]">
+            <div className="absolute inset-x-0 top-0 h-1 bg-[#C82026]" aria-hidden="true" />
             <div>
               <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#C82026]">
                 <Wheat size={15} />
                 <span>STONE MILLING PURITY</span>
               </div>
 
-              <h3 className="mt-3 font-display text-xl font-bold leading-snug text-[#C82026] sm:text-2xl">
-                Premium Quality for a Healthier Life
+              <h3 className="mt-3 font-display text-xl font-bold leading-snug text-[#141211] sm:text-2xl">
+                {cardHeadline}
               </h3>
 
-              <p className="mt-3 text-xs leading-relaxed text-[#252525] sm:text-sm">
-                Experience the perfect blend of tradition and technology. Daily cold-stone grinding ensures fresh atta with all natural bran, germ and nutrients intact.
+              <p className="mt-2.5 text-xs leading-relaxed text-[#5E5854] sm:text-sm">
+                {cardSubtitle}
               </p>
             </div>
 
-            <div className="mt-6 pt-4">
+            <div className="mt-6 pt-3">
               <Link
-                href="/products"
+                href={ctaLink}
                 className="inline-flex items-center gap-2 rounded-full bg-[#C82026] px-5 py-2.5 text-xs font-bold tracking-wide text-white shadow-sm transition-all hover:bg-[#A6191E] hover:shadow-md"
               >
-                <span>Explore Products</span>
+                <span>{ctaText}</span>
                 <ArrowRight size={14} />
               </Link>
 
-              <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-[#EEEEEE] bg-[#FFF8F7] px-3 py-2.5 text-[11px] font-semibold text-[#252525]">
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#F0E9DF] bg-[#FFF9F8] px-3 py-2.5 text-[11px] font-semibold text-[#252525]">
                 <ShieldCheck size={15} className="text-[#C82026] shrink-0" />
                 <span>Official Manufacturer Warranty &amp; Dedicated Support</span>
               </div>
@@ -250,71 +258,76 @@ export default function HomepageProductCollection({
                   key={product.id}
                   onMouseEnter={() => setHoveredId(product.id)}
                   onMouseLeave={() => setHoveredId((prev) => (prev === product.id ? null : prev))}
-                  className="group relative flex flex-col justify-between rounded-3xl border border-[#EAE3D8] bg-white p-4 sm:p-5 shadow-xs transition-all duration-300 hover:border-[#D9B88F] hover:shadow-lg min-w-0"
+                  className="group relative flex flex-col justify-between rounded-2xl border border-[#EAE3D8]/90 bg-white p-3.5 sm:p-5 shadow-[0_2px_10px_rgba(20,18,17,0.03)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#C82026]/30 hover:shadow-[0_12px_28px_rgba(20,18,17,0.08)] min-w-0"
                 >
-                  {/* Top Badge: Best Seller */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="rounded-full bg-[#BD2031] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-2xs">
-                      Best Seller
-                    </span>
-
-                    {product.is_customisable && (
-                      <span className="rounded-full border border-[#D9B88F] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-semibold text-[#8C6D46]">
-                        Bespoke Art Panel
+                  <div>
+                    {/* Top Badge: Best Seller */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="rounded-full bg-[#C82026] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                        Best Seller
                       </span>
-                    )}
-                  </div>
 
-                  {/* Product Image Stage */}
-                  <Link
-                    href={`/products/${product.slug}`}
-                    className="relative my-4 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#FAF8F5] p-6"
-                  >
-                    <ProductCardGalleryImage
-                      isCardHovered={hoveredId === product.id}
-                      images={
-                        Array.isArray((product as { images?: string[] }).images) &&
-                        (product as { images?: string[] }).images!.length > 0
-                          ? (product as { images?: string[] }).images!
-                          : Array.isArray((product as { gallery_images?: string[] }).gallery_images) &&
-                            (product as { gallery_images?: string[] }).gallery_images!.length > 0
-                          ? (product as { gallery_images?: string[] }).gallery_images!
-                          : [product.image || "/images/compact-atta-chakki.jpeg"]
-                      }
-                      alt={product.name}
-                      className="p-2 transition-transform duration-500 group-hover:scale-105"
-                    />
-                  </Link>
+                      {product.is_customisable && (
+                        <span className="rounded-full border border-[#E5D8C5] bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-semibold text-[#7A5E3A]">
+                          Customisable
+                        </span>
+                      )}
+                    </div>
 
-                  {/* Product Details */}
-                  <div className="flex flex-col gap-2">
+                    {/* Product Image Stage */}
                     <Link
                       href={`/products/${product.slug}`}
-                      className="font-display text-base font-bold text-[#141211] transition-colors group-hover:text-[#BD2031]"
+                      className="relative my-3.5 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-[#FAF8F5]/75 p-3 sm:p-4"
                     >
-                      {product.name}
+                      <ProductCardGalleryImage
+                        isCardHovered={hoveredId === product.id}
+                        images={
+                          Array.isArray((product as { images?: string[] }).images) &&
+                          (product as { images?: string[] }).images!.length > 0
+                            ? (product as { images?: string[] }).images!
+                            : Array.isArray((product as { gallery_images?: string[] }).gallery_images) &&
+                              (product as { gallery_images?: string[] }).gallery_images!.length > 0
+                            ? (product as { gallery_images?: string[] }).gallery_images!
+                            : [product.image || "/images/compact-atta-chakki.jpeg"]
+                        }
+                        alt={product.name}
+                        className="p-1.5 sm:p-2 transition-transform duration-500 group-hover:scale-[1.03]"
+                      />
                     </Link>
 
-                    {product.short_description && (
-                      <p className="line-clamp-2 text-xs leading-relaxed text-[#5E5854]">
-                        {product.short_description}
-                      </p>
-                    )}
+                    {/* Product Details */}
+                    <div className="flex flex-col gap-1.5">
+                      <Link
+                        href={`/products/${product.slug}`}
+                        className="font-display text-sm sm:text-base font-bold leading-snug text-[#141211] transition-colors group-hover:text-[#C82026] break-words"
+                      >
+                        {product.name}
+                      </Link>
 
+                      {product.short_description && (
+                        <p className="line-clamp-2 text-[11px] sm:text-xs leading-relaxed text-[#5E5854]">
+                          {product.short_description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Pricing & Actions */}
+                  <div className="mt-3 flex flex-col gap-2">
                     {/* Pricing with Discount */}
-                    <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                      <span className="text-lg font-bold text-[#141211]">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="text-base sm:text-lg font-bold text-[#141211]">
                         {formatINR(product.price)}
                       </span>
 
                       {comparePrice && comparePrice > product.price && (
-                        <span className="text-xs text-[#8A827D] line-through">
+                        <span className="text-[11px] sm:text-xs text-[#8A827D] line-through">
                           {formatINR(comparePrice)}
                         </span>
                       )}
 
                       {discountPercent && (
-                        <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-[#BD2031]">
+                        <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[#C82026]">
                           {discountPercent}% OFF
                         </span>
                       )}
@@ -322,25 +335,31 @@ export default function HomepageProductCollection({
 
                     {/* Stock status indicator */}
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                      <span>In Stock · Ready to Dispatch</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 shrink-0" />
+                      <span className="truncate">
+                        {product.stock_quantity > 0
+                          ? "In Stock · Ready to Dispatch"
+                          : "Currently Out of Stock"}
+                      </span>
                     </div>
 
                     {/* Actions: Add to Cart & View Details */}
-                    <div className="mt-3 flex items-center gap-2 pt-2 border-t border-[#F5EFE6]">
+                    <div className="mt-1 flex items-center gap-2 pt-2.5 border-t border-[#F3EDE4]">
                       <button
                         type="button"
                         onClick={() => addToCart(product)}
-                        className="flex-1 min-w-0 flex items-center justify-center gap-2 rounded-xl bg-[#BD2031] px-3 py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#991B2B]"
+                        disabled={product.stock_quantity <= 0}
+                        className="flex-1 min-w-0 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl bg-[#C82026] px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#A6191E] disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <ShoppingBag size={14} />
-                        <span>Add to Cart</span>
+                        <ShoppingBag size={14} className="shrink-0" />
+                        <span className="truncate">Add to Cart</span>
                       </button>
 
                       <Link
                         href={`/products/${product.slug}`}
-                        className="flex items-center justify-center rounded-xl border border-[#D9D2C7] bg-[#FAF8F5] p-2.5 text-[#141211] transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
-                        title="View specifications"
+                        className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[#DDD5C9] bg-[#FAF8F5] p-2 text-[#141211] transition-colors hover:border-[#C82026] hover:text-[#C82026]"
+                        title="View product details"
+                        aria-label={`View ${product.name}`}
                       >
                         <ArrowRight size={15} />
                       </Link>
