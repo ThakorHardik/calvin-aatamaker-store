@@ -142,19 +142,43 @@ export default async function HomePage() {
       design: b.design || slideDesignsMap[b.id] || null,
     }));
 
-  // 1. Fetch active categories
-  const { data: rawCategories } = await supabase
+  // 1. Fetch active categories (gracefully fallback if parent_id migration is not yet applied)
+  let rawCategories: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    image_path: string | null;
+    sort_order: number;
+    is_active: boolean;
+    parent_id?: string | null;
+  }> | null = null;
+
+  const catWithParent = await supabase
     .from("categories")
-    .select("id, name, slug, description, image_path, sort_order, is_active")
+    .select("id, name, slug, description, image_path, sort_order, is_active, parent_id")
     .eq("is_active", true)
     .order("sort_order", { ascending: true });
 
-  const categories: RealCategory[] = (rawCategories ?? []).map((cat) => ({
-    id: cat.id,
-    name: cat.name,
-    slug: cat.slug,
-    image_path: cat.image_path,
-  }));
+  if (catWithParent.error) {
+    const catFallback = await supabase
+      .from("categories")
+      .select("id, name, slug, description, image_path, sort_order, is_active")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+    rawCategories = catFallback.data;
+  } else {
+    rawCategories = catWithParent.data;
+  }
+
+  const categories: RealCategory[] = (rawCategories ?? [])
+    .filter((cat) => !cat.parent_id)
+    .map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      slug: cat.slug,
+      image_path: cat.image_path,
+    }));
 
   // 2. Fetch active products with categories and images
   const { data: rawProducts } = await supabase

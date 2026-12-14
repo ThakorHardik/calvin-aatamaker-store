@@ -63,7 +63,8 @@ export default function StorefrontHeader({
   }, [mobileMenuOpen, searchOpen]);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
-  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; imageUrl: string | null }>>([]);
+  const [expandedMobileCatId, setExpandedMobileCatId] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; imageUrl: string | null; parent_id?: string | null }>>([]);
   const [localSearch, setLocalSearch] = useState("");
   const [storedCartCount, setStoredCartCount] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -71,41 +72,50 @@ export default function StorefrontHeader({
   useEffect(() => {
     let active = true;
     const supabase = createClient();
-    supabase
-      .from("categories")
-      .select("id, name, slug, image_path")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .then(async ({ data }) => {
-        if (!active || !Array.isArray(data)) return;
-        const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-        const resolveUrl = (path: string | null | undefined) => {
-          if (!path) return null;
-          if (path.startsWith("http") || path.startsWith("/")) return path;
-          return baseUrl ? `${baseUrl}/storage/v1/object/public/product-media/${path}` : null;
-        };
-        const mapped = await Promise.all(
-          data.map(async (cat: { id: string; name: string; slug: string; image_path?: string | null }) => {
-            let imageUrl = resolveUrl(cat.image_path);
-            if (!imageUrl) {
-              const { data: prod } = await supabase
-                .from("products")
-                .select("product_images(storage_path, is_primary, sort_order)")
-                .eq("category_id", cat.id)
-                .eq("is_active", true)
-                .limit(1)
-                .maybeSingle();
-              const imgs = (prod as { product_images?: Array<{ storage_path: string; is_primary: boolean; sort_order: number }> } | null)?.product_images;
-              if (Array.isArray(imgs) && imgs.length > 0) {
-                const sorted = [...imgs].sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || a.sort_order - b.sort_order);
-                imageUrl = resolveUrl(sorted[0]?.storage_path);
-              }
+    (async () => {
+      let res = await supabase
+        .from("categories")
+        .select("id, name, slug, image_path, parent_id")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true });
+      if (res.error) {
+        const fallback = await supabase
+          .from("categories")
+          .select("id, name, slug, image_path")
+          .eq("is_active", true)
+          .order("sort_order", { ascending: true });
+        res = fallback as typeof res;
+      }
+      const data = res.data;
+      if (!active || !Array.isArray(data)) return;
+      const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+      const resolveUrl = (path: string | null | undefined) => {
+        if (!path) return null;
+        if (path.startsWith("http") || path.startsWith("/")) return path;
+        return baseUrl ? `${baseUrl}/storage/v1/object/public/product-media/${path}` : null;
+      };
+      const mapped = await Promise.all(
+        data.map(async (cat: { id: string; name: string; slug: string; image_path?: string | null; parent_id?: string | null }) => {
+          let imageUrl = resolveUrl(cat.image_path);
+          if (!imageUrl) {
+            const { data: prod } = await supabase
+              .from("products")
+              .select("product_images(storage_path, is_primary, sort_order)")
+              .eq("category_id", cat.id)
+              .eq("is_active", true)
+              .limit(1)
+              .maybeSingle();
+            const imgs = (prod as { product_images?: Array<{ storage_path: string; is_primary: boolean; sort_order: number }> } | null)?.product_images;
+            if (Array.isArray(imgs) && imgs.length > 0) {
+              const sorted = [...imgs].sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0) || a.sort_order - b.sort_order);
+              imageUrl = resolveUrl(sorted[0]?.storage_path);
             }
-            return { id: cat.id, name: cat.name, slug: cat.slug, imageUrl };
-          })
-        );
-        if (active) setCategories(mapped);
-      });
+          }
+          return { id: cat.id, name: cat.name, slug: cat.slug, imageUrl, parent_id: cat.parent_id ?? null };
+        })
+      );
+      if (active) setCategories(mapped);
+    })();
     return () => {
       active = false;
     };
@@ -592,31 +602,55 @@ export default function StorefrontHeader({
                         </Link>
                       </div>
                       {categories.length > 0 ? (
-                        <div className="grid grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
-                          {categories.map((cat) => (
-                            <Link
-                              key={cat.id}
-                              href={`/categories/${cat.slug}`}
-                              onClick={() => setCategoriesOpen(false)}
-                              className="group flex items-center gap-3 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7]/60 p-2 hover:border-[#C82026] hover:bg-[#FFF8F7] transition-colors"
-                            >
-                              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
-                                {cat.imageUrl ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={cat.imageUrl}
-                                    alt={cat.name}
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="text-[10px] font-bold text-[#C82026]">CALVIN</span>
-                                )}
-                              </div>
-                              <span className="text-xs font-semibold text-[#252525] group-hover:text-[#C82026] transition-colors">
-                                {cat.name}
-                              </span>
-                            </Link>
-                          ))}
+                        <div className="grid grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
+                          {categories
+                            .filter((cat) => !cat.parent_id)
+                            .map((cat) => {
+                              const subs = categories.filter((s) => s.parent_id === cat.id);
+                              return (
+                                <div
+                                  key={cat.id}
+                                  className="rounded-lg border border-[#EEEEEE] bg-[#FFF8F7]/60 p-2.5 flex flex-col gap-2"
+                                >
+                                  <Link
+                                    href={`/categories/${cat.slug}`}
+                                    onClick={() => setCategoriesOpen(false)}
+                                    className="group flex items-center gap-2.5 hover:text-[#C82026] transition-colors"
+                                  >
+                                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-white flex items-center justify-center">
+                                      {cat.imageUrl ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={cat.imageUrl}
+                                          alt={cat.name}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        <span className="text-[10px] font-bold text-[#C82026]">CALVIN</span>
+                                      )}
+                                    </div>
+                                    <span className="text-xs font-bold text-[#252525] group-hover:text-[#C82026]">
+                                      {cat.name}
+                                    </span>
+                                  </Link>
+                                  {subs.length > 0 && (
+                                    <ul className="space-y-1 pl-2.5 border-l-2 border-[#C82026]/20">
+                                      {subs.map((sub) => (
+                                        <li key={sub.id}>
+                                          <Link
+                                            href={`/categories/${sub.slug}`}
+                                            onClick={() => setCategoriesOpen(false)}
+                                            className="block py-0.5 text-[11px] font-medium text-[#5A5A5A] hover:text-[#C82026]"
+                                          >
+                                            {sub.name}
+                                          </Link>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              );
+                            })}
                         </div>
                       ) : (
                         <Link
@@ -639,6 +673,15 @@ export default function StorefrontHeader({
                 }`}
               >
                 Shop
+              </Link>
+
+              <Link
+                href="/blogs"
+                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                  isLinkActive("/blogs") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
+                }`}
+              >
+                Blogs
               </Link>
 
               <Link
@@ -735,27 +778,68 @@ export default function StorefrontHeader({
 
               {mobileCategoriesOpen && (
                 <div className="border-t border-[#EEEEEE] bg-white p-2 space-y-1">
-                  {categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/categories/${cat.slug}`}
-                      onClick={() => {
-                        setMobileCategoriesOpen(false);
-                        closeMenu();
-                      }}
-                      className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#252525] hover:bg-[#FFF8F7] hover:text-[#C82026]"
-                    >
-                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-[#FFF8F7] flex items-center justify-center">
-                        {cat.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <span className="text-[9px] font-bold text-[#C82026]">CALVIN</span>
-                        )}
-                      </div>
-                      <span>{cat.name}</span>
-                    </Link>
-                  ))}
+                  {categories
+                    .filter((cat) => !cat.parent_id)
+                    .map((cat) => {
+                      const subs = categories.filter((s) => s.parent_id === cat.id);
+                      const isExpanded = expandedMobileCatId === cat.id;
+                      return (
+                        <div key={cat.id} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <Link
+                              href={`/categories/${cat.slug}`}
+                              onClick={() => {
+                                setMobileCategoriesOpen(false);
+                                closeMenu();
+                              }}
+                              className="flex-1 flex items-center gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#252525] hover:bg-[#FFF8F7] hover:text-[#C82026]"
+                            >
+                              <div className="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-[#EEEEEE] bg-[#FFF8F7] flex items-center justify-center">
+                                {cat.imageUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-cover" />
+                                ) : (
+                                  <span className="text-[9px] font-bold text-[#C82026]">CALVIN</span>
+                                )}
+                              </div>
+                              <span>{cat.name}</span>
+                            </Link>
+                            {subs.length > 0 && (
+                              <button
+                                type="button"
+                                aria-label={`Toggle ${cat.name} subcategories`}
+                                onClick={() =>
+                                  setExpandedMobileCatId(isExpanded ? null : cat.id)
+                                }
+                                className="rounded-lg p-2 text-[#C82026] hover:bg-[#FFF8F7]"
+                              >
+                                <ChevronDown
+                                  size={14}
+                                  className={`transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                                />
+                              </button>
+                            )}
+                          </div>
+                          {subs.length > 0 && isExpanded && (
+                            <div className="pl-4 space-y-0.5 border-l border-[#EEEEEE] ml-4">
+                              {subs.map((sub) => (
+                                <Link
+                                  key={sub.id}
+                                  href={`/categories/${sub.slug}`}
+                                  onClick={() => {
+                                    setMobileCategoriesOpen(false);
+                                    closeMenu();
+                                  }}
+                                  className="block rounded-lg px-3 py-1.5 text-xs font-medium text-[#5A5A5A] hover:bg-[#FFF8F7] hover:text-[#C82026]"
+                                >
+                                  {sub.name}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   <Link
                     href="/products"
                     onClick={() => {
@@ -778,6 +862,16 @@ export default function StorefrontHeader({
               }`}
             >
               Shop
+            </Link>
+
+            <Link
+              href="/blogs"
+              onClick={closeMenu}
+              className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/blogs") ? "bg-[#FFF8F7] text-[#C82026]" : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              Blogs
             </Link>
 
             <Link

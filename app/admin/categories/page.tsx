@@ -28,12 +28,15 @@ import { AdminToast } from "@/components/admin/admin-toast";
 
 type Category = {
   id: string;
+  parent_id?: string | null;
   name: string;
   slug: string;
   description: string | null;
   image_path: string | null;
   sort_order: number;
   is_active: boolean;
+  seo_title?: string | null;
+  seo_description?: string | null;
   created_at: string;
   product_count?: number;
   show_on_homepage?: boolean;
@@ -68,21 +71,27 @@ type ProductSimple = {
 };
 
 type CategoryFormState = {
+  parent_id: string;
   name: string;
   slug: string;
   description: string;
   sort_order: number;
   is_active: boolean;
   show_on_homepage: boolean;
+  seo_title: string;
+  seo_description: string;
 };
 
 const defaultForm: CategoryFormState = {
+  parent_id: "",
   name: "",
   slug: "",
   description: "",
   sort_order: 0,
   is_active: true,
   show_on_homepage: true,
+  seo_title: "",
+  seo_description: "",
 };
 
 function slugify(val: string) {
@@ -223,12 +232,15 @@ export default function AdminCategoriesPage() {
   function handleOpenEdit(cat: Category) {
     setEditingCategory(cat);
     setFormData({
+      parent_id: cat.parent_id || "",
       name: cat.name,
       slug: cat.slug,
       description: cat.description || "",
       sort_order: cat.sort_order || 0,
       is_active: cat.is_active,
       show_on_homepage: cat.show_on_homepage !== false,
+      seo_title: cat.seo_title || "",
+      seo_description: cat.seo_description || "",
     });
     setImageFile(null);
     setImagePreview(
@@ -321,20 +333,48 @@ export default function AdminCategoriesPage() {
 
       let savedId = editingCategory?.id;
 
+      if (editingCategory && formData.parent_id === editingCategory.id) {
+        throw new Error("A category cannot be its own parent.");
+      }
+
+      const basePayload = {
+        name: formData.name.trim(),
+        slug: formData.slug.trim(),
+        description: formData.description.trim() || null,
+        image_path: imagePath,
+        sort_order: formData.sort_order,
+        is_active: formData.is_active,
+      };
+      const hierarchyPayload = {
+        ...basePayload,
+        parent_id: formData.parent_id || null,
+        seo_title: formData.seo_title.trim() || null,
+        seo_description: formData.seo_description.trim() || null,
+      };
+
+      const isMissingColumnErr = (e: { code?: string; message?: string } | null) =>
+        Boolean(e && (e.code === "PGRST204" || /column|schema cache/i.test(e.message || "")));
+
       if (editingCategory) {
         // Update
-        const { error: updateErr } = await supabase
+        let { error: updateErr } = await supabase
           .from("categories")
           .update({
-            name: formData.name.trim(),
-            slug: formData.slug.trim(),
-            description: formData.description.trim() || null,
-            image_path: imagePath,
-            sort_order: formData.sort_order,
-            is_active: formData.is_active,
+            ...hierarchyPayload,
             updated_at: new Date().toISOString(),
           })
           .eq("id", editingCategory.id);
+
+        if (isMissingColumnErr(updateErr)) {
+          if (formData.parent_id) {
+            throw new Error("Subcategories require applying migration 202612140001_category_hierarchy.sql in Supabase first.");
+          }
+          const retry = await supabase
+            .from("categories")
+            .update({ ...basePayload, updated_at: new Date().toISOString() })
+            .eq("id", editingCategory.id);
+          updateErr = retry.error;
+        }
 
         if (updateErr) throw updateErr;
         setToast({
@@ -343,21 +383,27 @@ export default function AdminCategoriesPage() {
         });
       } else {
         // Create
-        const { data: insertData, error: insertErr } = await supabase
+        let { data: insertData, error: insertErr } = await supabase
           .from("categories")
-          .insert({
-            name: formData.name.trim(),
-            slug: formData.slug.trim(),
-            description: formData.description.trim() || null,
-            image_path: imagePath,
-            sort_order: formData.sort_order,
-            is_active: formData.is_active,
-          })
+          .insert(hierarchyPayload)
           .select("id")
           .single();
 
+        if (isMissingColumnErr(insertErr)) {
+          if (formData.parent_id) {
+            throw new Error("Subcategories require applying migration 202612140001_category_hierarchy.sql in Supabase first.");
+          }
+          const retry = await supabase
+            .from("categories")
+            .insert(basePayload)
+            .select("id")
+            .single();
+          insertData = retry.data;
+          insertErr = retry.error;
+        }
+
         if (insertErr) throw insertErr;
-        savedId = insertData.id;
+        savedId = insertData?.id;
         setToast({
           message: `Category "${formData.name}" created successfully.`,
           variant: "success",
@@ -372,7 +418,11 @@ export default function AdminCategoriesPage() {
       setIsDialogOpen(false);
       await loadCategories();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Error saving category";
+      const supaErr = err as { message?: string; details?: string; code?: string } | null;
+      const msg =
+        err instanceof Error
+          ? err.message
+          : supaErr?.message || supaErr?.details || "Error saving category";
       setToast({ message: msg, variant: "error" });
     } finally {
       setSubmitting(false);
@@ -777,6 +827,32 @@ export default function AdminCategoriesPage() {
               placeholder="e.g. Compact Range"
               className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
+              Parent Main Category (leave empty for Main Category)
+            </label>
+            <select
+              value={formData.parent_id}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, parent_id: e.target.value }))
+              }
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
+            >
+              <option value="">None (Main Category)</option>
+              {categories
+                .filter(
+                  (c) =>
+                    !c.parent_id &&
+                    (!editingCategory || c.id !== editingCategory.id)
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
           </div>
 
           <div>

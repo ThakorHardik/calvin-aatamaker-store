@@ -44,6 +44,7 @@ import { ProductCustomizationStudioDialog } from "@/components/admin/product-cus
 
 type Category = {
   id: string;
+  parent_id?: string | null;
   name: string;
   slug: string;
   description: string | null;
@@ -1240,23 +1241,78 @@ export default function ProductsAdminPage() {
                         </a>
                       </div>
                     </div>
-                    <select
-                      id="product-category-select"
-                      className={fieldClass}
-                      value={form.category_id}
-                      onChange={(e) =>
-                        setForm({ ...form, category_id: e.target.value })
-                      }
-                    >
-                      <option value="">Uncategorised (No Category)</option>
-                      {categories
-                        .filter((category) => category.is_active)
-                        .map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                    </select>
+                    {(() => {
+                      const activeCats = categories.filter((c) => c.is_active);
+                      const mainCats = activeCats.filter((c) => !c.parent_id);
+                      const currentCat = activeCats.find((c) => c.id === form.category_id);
+                      const selectedMainId = currentCat?.parent_id
+                        ? currentCat.parent_id
+                        : currentCat?.id || "";
+                      const subCats = selectedMainId
+                        ? activeCats.filter((c) => c.parent_id === selectedMainId)
+                        : [];
+
+                      return (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <span className="block text-[11px] font-medium text-stone-600 mb-1">
+                              Main Category
+                            </span>
+                            <select
+                              id="product-category-select"
+                              className={fieldClass}
+                              value={selectedMainId}
+                              onChange={(e) => {
+                                const mainId = e.target.value;
+                                if (!mainId) {
+                                  setForm({ ...form, category_id: "" });
+                                  return;
+                                }
+                                const firstSub = activeCats.find((c) => c.parent_id === mainId);
+                                setForm({ ...form, category_id: firstSub ? firstSub.id : mainId });
+                              }}
+                            >
+                              <option value="">Uncategorised (No Category)</option>
+                              {mainCats.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                  {category.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <span className="block text-[11px] font-medium text-stone-600 mb-1">
+                              Subcategory
+                            </span>
+                            <select
+                              id="product-subcategory-select"
+                              className={fieldClass}
+                              value={currentCat?.parent_id ? currentCat.id : ""}
+                              disabled={!selectedMainId || subCats.length === 0}
+                              onChange={(e) => {
+                                const subId = e.target.value;
+                                setForm({
+                                  ...form,
+                                  category_id: subId || selectedMainId,
+                                });
+                              }}
+                            >
+                              <option value="">
+                                {subCats.length === 0
+                                  ? "No subcategories (uses Main Category)"
+                                  : "Select Subcategory"}
+                              </option>
+                              {subCats.map((sub) => (
+                                <option key={sub.id} value={sub.id}>
+                                  {sub.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <p className="mt-1 text-xs text-stone-500">
                       Assigning or unassigning a category organizes the product catalog without affecting pricing, stock, or media.
                     </p>

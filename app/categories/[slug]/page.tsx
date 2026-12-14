@@ -99,12 +99,41 @@ export default async function CategoryPage({ params }: Props) {
     notFound();
   }
 
-  // 2. Fetch all other active categories for sibling navigation
-  const { data: allCategories } = await supabase
+  // 2. Fetch all other active categories for hierarchy & sibling navigation
+  let allCategories: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    image_path: string | null;
+    sort_order: number;
+    parent_id?: string | null;
+  }> = [];
+
+  const catRes = await supabase
     .from("categories")
-    .select("id, name, slug, image_path, sort_order")
+    .select("id, name, slug, image_path, sort_order, parent_id")
     .eq("is_active", true)
     .order("sort_order", { ascending: true });
+
+  if (catRes.error) {
+    const fallbackRes = await supabase
+      .from("categories")
+      .select("id, name, slug, image_path, sort_order")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+    allCategories = fallbackRes.data ?? [];
+  } else {
+    allCategories = catRes.data ?? [];
+  }
+
+  const parentCategory = category.parent_id
+    ? allCategories.find((c) => c.id === category.parent_id) || null
+    : null;
+  const subcategories = !category.parent_id
+    ? allCategories.filter((c) => c.parent_id === category.id)
+    : [];
+  const targetCategoryIds = [category.id, ...subcategories.map((s) => s.id)];
+  const categoryById = new Map(allCategories.map((c) => [c.id, c]));
 
   // 3. Fetch products belonging to this category
   const { data: rawProducts } = await supabase
@@ -129,7 +158,7 @@ export default async function CategoryPage({ params }: Props) {
       product_images (id, storage_path, alt_text, is_primary, sort_order)
     `
     )
-    .eq("category_id", category.id)
+    .in("category_id", targetCategoryIds)
     .eq("is_active", true)
     .order("sort_order", { ascending: true });
 
@@ -143,6 +172,7 @@ export default async function CategoryPage({ params }: Props) {
       const primaryStoragePath = sortedImages[0]?.storage_path;
       const imageUrl = getImageUrl(primaryStoragePath, supabaseUrl);
 
+      const matchedCat = p.category_id ? categoryById.get(p.category_id) : null;
       return {
         id: p.id,
         name: p.name,
@@ -157,9 +187,9 @@ export default async function CategoryPage({ params }: Props) {
         weight_kg: p.weight_kg ? Number(p.weight_kg) : null,
         is_customisable: Boolean(p.is_customisable),
         is_featured: Boolean(p.is_featured),
-        category_name: category.name,
-        category_slug: category.slug,
-        category_id: category.id,
+        category_name: matchedCat?.name || category.name,
+        category_slug: matchedCat?.slug || category.slug,
+        category_id: matchedCat?.id || category.id,
         image: imageUrl,
       };
     }
@@ -182,6 +212,17 @@ export default async function CategoryPage({ params }: Props) {
           <Link href="/products" className="transition-colors hover:text-[#141211]">
             Collections
           </Link>
+          {parentCategory && (
+            <>
+              <ChevronRight size={13} className="text-[#8A827D]" />
+              <Link
+                href={`/categories/${parentCategory.slug}`}
+                className="transition-colors hover:text-[#141211]"
+              >
+                {parentCategory.name}
+              </Link>
+            </>
+          )}
           <ChevronRight size={13} className="text-[#8A827D]" />
           <span className="font-semibold text-[#141211]">{category.name}</span>
         </div>
@@ -200,6 +241,19 @@ export default async function CategoryPage({ params }: Props) {
               <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#141211] sm:text-4xl lg:text-5xl">
                 {category.name}
               </h1>
+              {subcategories.length > 0 && (
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {subcategories.map((sub) => (
+                    <Link
+                      key={sub.id}
+                      href={`/categories/${sub.slug}`}
+                      className="rounded-full border border-[#DCD5CA] bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-semibold text-[#1E2420] transition hover:border-[#C82026] hover:text-[#C82026]"
+                    >
+                      {sub.name}
+                    </Link>
+                  ))}
+                </div>
+              )}
 
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#5E5854] sm:text-base">
                 {category.description ||
