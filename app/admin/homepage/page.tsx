@@ -32,6 +32,7 @@ import { CategoryCollectionsEditor } from "@/components/admin/category-collectio
 import type { CategoryCollectionConfigItem } from "@/components/storefront/homepage-category-collections";
 import { strVal, ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
 import ExploreModelsEditor from "@/components/admin/explore-models-editor";
+import { StandardFeaturesEditor } from "@/components/admin/standard-features-editor";
 
 export type SectionType =
   | "announcement_bar"
@@ -3662,6 +3663,11 @@ export default function AdminHomepageCMSPage() {
             )}
             {editingSection.key === "standard_features" && (
               <div className="space-y-6">
+                <StandardFeaturesEditor
+                  editingContent={editingContent}
+                  setEditingContent={setEditingContent}
+                  dbProducts={dbProducts}
+                />
                 <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-stone-900 mb-3">
                     Section Header & Central Product

@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -14,6 +17,8 @@ import {
   Flame,
   Award,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
@@ -135,10 +140,23 @@ function detectFeatureTheme(item: StandardFeatureItem): FeatureThemeType {
   return "generic";
 }
 
+export type StandardFeaturesProductConfig = {
+  productId: string;
+  isEnabled?: boolean;
+  sortOrder?: number;
+  features?: StandardFeatureItem[];
+};
+
 export default function HomepageStandardFeatures({
   products = [],
   content = {},
 }: HomepageStandardFeaturesProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
   const badge =
     typeof content?.badge === "string" && content.badge.trim().length > 0
       ? content.badge
@@ -154,13 +172,67 @@ export default function HomepageStandardFeatures({
       ? content.subtitle
       : "Thoughtful engineering in every detail. Built with food-grade materials and family-safe automation.";
 
-  // Central product resolution from live database catalogue
-  const selectedProductId = typeof content?.productId === "string" ? content.productId.trim() : "";
-  const selectedProduct =
-    (selectedProductId ? products.find((p) => p.id === selectedProductId) : null) ||
-    products.find((p) => p.is_featured) ||
-    products[0] ||
-    null;
+  const autoplayEnabled = content?.autoplayEnabled !== false;
+  const rawInterval = Number(content?.autoplayIntervalSeconds);
+  const autoplayIntervalMs =
+    Number.isFinite(rawInterval) && rawInterval >= 3 && rawInterval <= 30
+      ? rawInterval * 1000
+      : 7000;
+
+  const globalFallbackFeatures = useMemo(() => {
+    if (Array.isArray(content?.items) && content.items.length > 0) {
+      const rawItems = content.items as StandardFeatureItem[];
+      const filtered = rawItems.filter(
+        (item) => item.isEnabled !== false && item.is_enabled !== false && Boolean(item.title?.trim())
+      );
+      if (filtered.length > 0) return filtered;
+    }
+    return DEFAULT_FEATURES;
+  }, [content?.items]);
+
+  const slides = useMemo(() => {
+    const rawShowcase = Array.isArray(content?.showcaseProducts)
+      ? (content.showcaseProducts as StandardFeaturesProductConfig[])
+      : [];
+
+    if (rawShowcase.length > 0) {
+      const configured = rawShowcase
+        .filter((entry) => entry && entry.isEnabled !== false && entry.productId)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map((entry) => {
+          const product = products.find((p) => p.id === entry.productId) || null;
+          if (!product) return null;
+          const entryFeatures = Array.isArray(entry.features)
+            ? entry.features.filter(
+                (f) => f.isEnabled !== false && f.is_enabled !== false && Boolean(f.title?.trim())
+              )
+            : [];
+          return {
+            product,
+            features: entryFeatures.length > 0 ? entryFeatures : globalFallbackFeatures,
+          };
+        })
+        .filter((s): s is { product: RealProduct; features: StandardFeatureItem[] } => s !== null);
+
+      if (configured.length > 0) return configured;
+    }
+
+    const selectedProductId = typeof content?.productId === "string" ? content.productId.trim() : "";
+    const fallbackProduct =
+      (selectedProductId ? products.find((p) => p.id === selectedProductId) : null) ||
+      products.find((p) => p.is_featured) ||
+      products[0] ||
+      null;
+
+    return fallbackProduct
+      ? [{ product: fallbackProduct, features: globalFallbackFeatures }]
+      : [];
+  }, [content?.showcaseProducts, content?.productId, products, globalFallbackFeatures]);
+
+  const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
+  const activeSlide = slides[safeIndex] ?? null;
+  const selectedProduct = activeSlide?.product ?? null;
+  const features = activeSlide?.features ?? globalFallbackFeatures;
 
   const customImageUrl =
     typeof content?.customImageUrl === "string" && content.customImageUrl.trim().length > 0
@@ -168,28 +240,51 @@ export default function HomepageStandardFeatures({
       : null;
 
   const productImage =
-    customImageUrl ||
     selectedProduct?.image ||
+    customImageUrl ||
     "/images/compact-atta-chakki.jpeg";
 
-  const imageAlt =
-    typeof content?.imageAlt === "string" && content.imageAlt.trim().length > 0
+  const imageAlt = selectedProduct
+    ? `${selectedProduct.name} - Standard Features Showcase`
+    : typeof content?.imageAlt === "string" && content.imageAlt.trim().length > 0
       ? content.imageAlt
-      : selectedProduct
-        ? `${selectedProduct.name} - Standard Features Showcase`
-        : "CALVIN Aatamaker Standard Features";
+      : "CALVIN Aatamaker Standard Features";
 
-  // Active feature items
-  let features = DEFAULT_FEATURES;
-  if (Array.isArray(content?.items) && content.items.length > 0) {
-    const rawItems = content.items as StandardFeatureItem[];
-    const filtered = rawItems.filter(
-      (item) => item.isEnabled !== false && item.is_enabled !== false && Boolean(item.title?.trim())
-    );
-    if (filtered.length > 0) {
-      features = filtered;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener("change", onChange);
+
+    const onVisibility = () => setIsTabHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      mq.removeEventListener("change", onChange);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!autoplayEnabled || slides.length <= 1 || isPaused || isTabHidden || prefersReducedMotion) {
+      return;
     }
-  }
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % slides.length);
+    }, autoplayIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [autoplayEnabled, slides.length, isPaused, isTabHidden, prefersReducedMotion, autoplayIntervalMs, safeIndex]);
+
+  const goPrev = () => {
+    if (slides.length <= 1) return;
+    setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
+  };
+
+  const goNext = () => {
+    if (slides.length <= 1) return;
+    setActiveIndex((prev) => (prev + 1) % slides.length);
+  };
 
   // Split into left and right columns for desktop layout
   const midPoint = Math.ceil(features.length / 2);
@@ -304,6 +399,30 @@ export default function HomepageStandardFeatures({
       id="standard-features"
       className="relative z-10 border-b border-[#EAE3D8] bg-[#FAF8F5] px-5 py-18 sm:py-24 lg:py-28 overflow-hidden"
       aria-labelledby="standard-features-heading"
+      tabIndex={0}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") goPrev();
+        if (e.key === "ArrowRight") goNext();
+      }}
+      onTouchStart={(e) => {
+        touchStartX.current = e.changedTouches[0]?.clientX ?? null;
+        setIsPaused(true);
+      }}
+      onTouchEnd={(e) => {
+        const startX = touchStartX.current;
+        const endX = e.changedTouches[0]?.clientX ?? null;
+        if (startX !== null && endX !== null) {
+          const delta = endX - startX;
+          if (delta > 40) goPrev();
+          if (delta < -40) goNext();
+        }
+        touchStartX.current = null;
+        setIsPaused(false);
+      }}
     >
       {/* Background Architectural Subtle Lighting Elements */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] h-[520px] rounded-full bg-radial from-[#E6D7C3]/25 via-[#BD2031]/5 to-transparent blur-3xl pointer-events-none" />
@@ -369,7 +488,7 @@ export default function HomepageStandardFeatures({
                 aria-hidden="true"
               />
 
-              {/* Product Badge & Deep-link */}
+              {/* Product Badge, Carousel Controls & Deep-link */}
               {selectedProduct && (
                 <div className="relative z-10 mt-7 flex flex-col items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#BD2031]/25 bg-[#BD2031]/5 px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[#BD2031]">
@@ -378,6 +497,11 @@ export default function HomepageStandardFeatures({
                   <h3 className="text-base font-bold text-[#141211]">
                     {selectedProduct.name}
                   </h3>
+                  {selectedProduct.short_description && (
+                    <p className="max-w-xs line-clamp-2 text-xs text-[#5E5854]">
+                      {selectedProduct.short_description}
+                    </p>
+                  )}
                   <Link
                     href={`/products/${selectedProduct.slug}`}
                     className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-[#BD2031] transition-colors"
@@ -385,6 +509,43 @@ export default function HomepageStandardFeatures({
                     <span>View Specifications</span>
                     <ArrowRight size={13} />
                   </Link>
+                </div>
+              )}
+
+              {slides.length > 1 && (
+                <div className="relative z-10 mt-5 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Previous product"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD5C9] bg-white text-[#141211] shadow-2xs transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {slides.map((s, idx) => (
+                      <button
+                        key={s.product.id}
+                        type="button"
+                        onClick={() => setActiveIndex(idx)}
+                        aria-label={`Show ${s.product.name}`}
+                        aria-current={idx === safeIndex ? "true" : undefined}
+                        className={`h-2 rounded-full transition-all ${
+                          idx === safeIndex
+                            ? "w-6 bg-[#BD2031]"
+                            : "w-2 bg-[#D6CEC2] hover:bg-[#B8ADA0]"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Next product"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD5C9] bg-white text-[#141211] shadow-2xs transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
                 </div>
               )}
             </div>
@@ -423,13 +584,62 @@ export default function HomepageStandardFeatures({
             />
 
             {selectedProduct && (
-              <div className="mt-4 flex flex-col items-center">
+              <div className="mt-4 flex flex-col items-center gap-1">
                 <span className="text-[10px] font-bold tracking-wider uppercase text-[#BD2031]">
                   Featured Model
                 </span>
                 <h3 className="text-sm font-bold text-[#141211]">
                   {selectedProduct.name}
                 </h3>
+                {selectedProduct.short_description && (
+                  <p className="max-w-xs line-clamp-2 text-xs text-[#5E5854]">
+                    {selectedProduct.short_description}
+                  </p>
+                )}
+                <Link
+                  href={`/products/${selectedProduct.slug}`}
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-stone-700 hover:text-[#BD2031] transition-colors"
+                >
+                  <span>View Specifications</span>
+                  <ArrowRight size={12} />
+                </Link>
+              </div>
+            )}
+
+            {slides.length > 1 && (
+              <div className="mt-4 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous product"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD5C9] bg-white text-[#141211] shadow-2xs transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <div className="flex items-center gap-1.5">
+                  {slides.map((s, idx) => (
+                    <button
+                      key={s.product.id}
+                      type="button"
+                      onClick={() => setActiveIndex(idx)}
+                      aria-label={`Show ${s.product.name}`}
+                      aria-current={idx === safeIndex ? "true" : undefined}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === safeIndex
+                          ? "w-6 bg-[#BD2031]"
+                          : "w-2 bg-[#D6CEC2] hover:bg-[#B8ADA0]"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next product"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD5C9] bg-white text-[#141211] shadow-2xs transition-colors hover:border-[#BD2031] hover:text-[#BD2031]"
+                >
+                  <ChevronRight size={15} />
+                </button>
               </div>
             )}
           </div>
