@@ -177,7 +177,7 @@ export default function HomepageStandardFeatures({
   const autoplayIntervalMs =
     Number.isFinite(rawInterval) && rawInterval >= 3 && rawInterval <= 30
       ? rawInterval * 1000
-      : 7000;
+      : 5000;
 
   const globalFallbackFeatures = useMemo(() => {
     if (Array.isArray(content?.items) && content.items.length > 0) {
@@ -218,15 +218,23 @@ export default function HomepageStandardFeatures({
     }
 
     const selectedProductId = typeof content?.productId === "string" ? content.productId.trim() : "";
-    const fallbackProduct =
+    const primaryProduct =
       (selectedProductId ? products.find((p) => p.id === selectedProductId) : null) ||
       products.find((p) => p.is_featured) ||
       products[0] ||
       null;
 
-    return fallbackProduct
-      ? [{ product: fallbackProduct, features: globalFallbackFeatures }]
-      : [];
+    if (!primaryProduct) return [];
+
+    const orderedProducts = [
+      primaryProduct,
+      ...products.filter((p) => p.id !== primaryProduct.id),
+    ];
+
+    return orderedProducts.map((product) => ({
+      product,
+      features: globalFallbackFeatures,
+    }));
   }, [content?.showcaseProducts, content?.productId, products, globalFallbackFeatures]);
 
   const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
@@ -471,7 +479,7 @@ export default function HomepageStandardFeatures({
                     type="button"
                     onClick={goPrev}
                     aria-label="Previous product"
-                    className="absolute left-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                    className="absolute left-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#C82026] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#C82026] hover:bg-[#FFF8F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C82026]"
                   >
                     <ChevronLeft size={18} />
                   </button>
@@ -493,7 +501,7 @@ export default function HomepageStandardFeatures({
                     type="button"
                     onClick={goNext}
                     aria-label="Next product"
-                    className="absolute right-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#141211] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#BD2031] hover:text-[#BD2031] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BD2031]"
+                    className="absolute right-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDD5C9] bg-white/95 text-[#C82026] shadow-md backdrop-blur-xs transition-all hover:scale-105 hover:border-[#C82026] hover:bg-[#FFF8F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C82026]"
                   >
                     <ChevronRight size={18} />
                   </button>
