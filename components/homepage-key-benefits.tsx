@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { CheckCircle2 } from "lucide-react";
+import { Wheat, Clock, Leaf, type LucideIcon } from "lucide-react";
 
 interface KeyBenefitsProps {
   content?: Record<string, unknown>;
@@ -14,7 +14,7 @@ export default function HomepageKeyBenefits({ content }: KeyBenefitsProps) {
   const subtitle =
     typeof content?.subtitle === "string" && content.subtitle.trim().length > 0
       ? content.subtitle
-      : "Discover the everyday benefits of grinding fresh whole grains at home.";
+      : "Discover the everyday benefits of grinding fresh whole grains at home, with greater convenience and control over what goes into your family's food.";
 
   const bannerTitle =
     typeof content?.banner_title === "string" && content.banner_title.trim().length > 0
@@ -72,85 +72,90 @@ export default function HomepageKeyBenefits({ content }: KeyBenefitsProps) {
     (b) => b.isEnabled !== false && b.is_enabled !== false && Boolean(b.title?.trim())
   );
 
+  const benefitIcons: LucideIcon[] = [Wheat, Clock, Leaf];
+
   return (
     <section
       id="key-benefits"
-      className="relative z-10 border-b border-[#EAE3D8] bg-[#FAF7F2] py-12 sm:py-16 overflow-hidden"
+      className="relative z-10 border-b border-[#EAE3D8] bg-[#FBF8F4] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 overflow-hidden"
       aria-labelledby="benefits-heading"
     >
-      <div className="mx-auto max-w-7xl px-5 sm:px-6">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          {/* 1. Left Image: Fresh Rotis & Grains */}
-          <div className="lg:col-span-4 flex justify-center">
-            <div className="relative aspect-4/3 w-full max-w-sm overflow-hidden rounded-3xl border border-[#EAE3D8] shadow-md bg-white">
+      <div className="mx-auto max-w-7xl">
+        {/* Heading Area */}
+        <div className="mx-auto max-w-2xl text-center mb-10 sm:mb-14">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#C82026]">
+            THE CALVIN DIFFERENCE
+          </p>
+          <h2
+            id="benefits-heading"
+            className="mt-2.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#242424]"
+          >
+            {heading}
+          </h2>
+          <p className="mt-3 text-base sm:text-lg font-medium text-[#242424]">
+            Freshness You Can Feel. Goodness in Every Grain.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-[#5E5854]">
+            {subtitle}
+          </p>
+        </div>
+
+        {/* Two-Column Editorial Composition */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 sm:gap-10 lg:gap-14">
+          {/* Left Column — Visual Storytelling */}
+          <div className="lg:col-span-6">
+            <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-[#F3EDE4]">
               <Image
                 src={imageUrl}
                 alt={imageAlt}
                 fill
-                sizes="(max-width: 768px) 100vw, 350px"
+                sizes="(max-width: 1024px) 100vw, 600px"
                 className="object-cover"
               />
             </div>
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#C82026]">
+                {bannerTitle.toUpperCase()}. {bannerSubtitle.toUpperCase()}.
+              </span>
+              <span className="text-xs font-medium text-[#5E5854]">
+                {bannerTagline}
+              </span>
+            </div>
           </div>
 
-          {/* 2. Middle Column: Key Benefits Checklist */}
-          <div className="lg:col-span-5 flex flex-col justify-center">
-            <h2
-              id="benefits-heading"
-              className="font-display text-2xl font-bold tracking-tight text-[#BD2031] sm:text-3xl"
-            >
-              {heading}
-            </h2>
-            <p className="mt-1 text-xs text-[#5E5854] sm:text-sm">
-              {subtitle}
-            </p>
+          {/* Right Column — Three Customer Benefits */}
+          <div className="lg:col-span-6 flex flex-col">
+            {benefits.map((b, idx) => {
+              const Icon = benefitIcons[idx % benefitIcons.length];
+              const numberLabel = String(idx + 1).padStart(2, "0");
 
-            <div className="mt-6 flex flex-col gap-4">
-              {benefits.map((b) => (
-                <div key={b.title} className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E5A93C] text-white">
-                    <CheckCircle2 size={14} strokeWidth={2.5} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#141211] sm:text-base">
-                      {b.title}
-                    </h3>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#5E5854]">
-                      {b.desc}
-                    </p>
+              return (
+                <div
+                  key={`${b.title}-${idx}`}
+                  className="group border-t border-[#E5DDD0] py-6 first:pt-4 last:border-b transition-colors duration-200 hover:border-[#C82026]/40"
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#EAE3D8] bg-white text-[#C82026] transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-0.5">
+                      <Icon size={20} strokeWidth={1.75} />
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-[11px] font-bold tracking-[0.18em] text-[#C82026] tabular-nums">
+                          {numberLabel}
+                        </span>
+                        <h3 className="font-display text-lg font-bold text-[#242424] transition-colors group-hover:text-[#C82026]">
+                          {b.title}
+                        </h3>
+                      </div>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#5E5854]">
+                        {b.desc}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. Right Graphic Card: "Good Food Good Mood" */}
-          <div className="lg:col-span-3 flex justify-center lg:justify-end">
-            <div className="relative w-full max-w-xs overflow-hidden rounded-3xl bg-[#BD2031] p-8 text-white shadow-xl rotate-0 lg:-rotate-2 transition-transform duration-300 hover:rotate-0">
-              <div className="flex flex-col items-center justify-center text-center">
-                <span className="font-editorial text-3xl font-extrabold italic tracking-tight sm:text-4xl">
-                  {bannerTitle}
-                </span>
-                <span className="font-editorial text-3xl font-extrabold italic tracking-tight sm:text-4xl text-[#FFD77A]">
-                  {bannerSubtitle}
-                </span>
-
-                <svg
-                  className="mt-3 h-5 w-28 text-white/90"
-                  viewBox="0 0 100 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                >
-                  <path d="M 5 5 Q 50 25 95 5" />
-                </svg>
-
-                <p className="mt-4 text-[11px] font-medium tracking-wider uppercase text-white/85">
-                  {bannerTagline}
-                </p>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>
