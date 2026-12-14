@@ -126,6 +126,11 @@ export default function AdminCategoriesPage() {
   const [productSearch, setProductSearch] = useState("");
   const [updatingProduct, setUpdatingProduct] = useState<string | null>(null);
 
+  // Move / Reassign Parent Dialog State
+  const [moveModalCategory, setMoveModalCategory] = useState<Category | null>(null);
+  const [moveTargetParentId, setMoveTargetParentId] = useState<string>("");
+  const [movingCategory, setMovingCategory] = useState(false);
+
   // Delete Confirmation Dialog State
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -336,6 +341,15 @@ export default function AdminCategoriesPage() {
       if (editingCategory && formData.parent_id === editingCategory.id) {
         throw new Error("A category cannot be its own parent.");
       }
+      if (
+        editingCategory &&
+        formData.parent_id &&
+        categories.some((c) => c.parent_id === editingCategory.id)
+      ) {
+        throw new Error(
+          "Cannot move a main category that has subcategories. Reassign or detach its subcategories first."
+        );
+      }
 
       const basePayload = {
         name: formData.name.trim(),
@@ -426,6 +440,59 @@ export default function AdminCategoriesPage() {
       setToast({ message: msg, variant: "error" });
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleMoveParent() {
+    if (!moveModalCategory) return;
+    const targetId = moveTargetParentId.trim() || null;
+
+    if (targetId === moveModalCategory.id) {
+      setToast({ message: "A category cannot be its own parent.", variant: "error" });
+      return;
+    }
+    if (targetId && categories.some((c) => c.parent_id === moveModalCategory.id)) {
+      setToast({
+        message: "Cannot move a main category that has subcategories. Reassign or detach its subcategories first.",
+        variant: "error",
+      });
+      return;
+    }
+
+    setMovingCategory(true);
+    try {
+      const { error } = await supabase
+        .from("categories")
+        .update({ parent_id: targetId, updated_at: new Date().toISOString() })
+        .eq("id", moveModalCategory.id);
+      if (error) throw error;
+
+      void fetch("/api/admin/revalidate", { method: "POST" }).catch(() => {});
+
+      const oldParentName = moveModalCategory.parent_id
+        ? categories.find((c) => c.id === moveModalCategory.parent_id)?.name || "previous parent"
+        : null;
+      const newParentName = targetId
+        ? categories.find((c) => c.id === targetId)?.name || "new parent"
+        : null;
+
+      const msg = !newParentName
+        ? `"${moveModalCategory.name}" is now a main category.`
+        : oldParentName
+          ? `"${moveModalCategory.name}" successfully moved from ${oldParentName} to ${newParentName}.`
+          : `"${moveModalCategory.name}" assigned under ${newParentName}.`;
+
+      setToast({ message: msg, variant: "success" });
+      setMoveModalCategory(null);
+      await loadCategories();
+    } catch (err: unknown) {
+      const supaErr = err as { message?: string; details?: string } | null;
+      setToast({
+        message: err instanceof Error ? err.message : supaErr?.message || "Failed to move category.",
+        variant: "error",
+      });
+    } finally {
+      setMovingCategory(false);
     }
   }
 
@@ -773,6 +840,16 @@ export default function AdminCategoriesPage() {
                   title="Assign Products"
                 >
                   <Package size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoveModalCategory(cat);
+                    setMoveTargetParentId(cat.parent_id || "");
+                  }}
+                  className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
+                >
+                  Move
                 </button>
                 <button
                   type="button"
@@ -1210,6 +1287,65 @@ export default function AdminCategoriesPage() {
           </div>
         </div>
       </AdminDialog>
+
+      {/* Move / Reassign Parent Dialog */}
+      {moveModalCategory && (
+        <AdminDialog
+          isOpen={true}
+          onClose={() => !movingCategory && setMoveModalCategory(null)}
+          title={`Move "${moveModalCategory.name}"`}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-stone-600">
+              Current parent:{" "}
+              <span className="font-semibold text-stone-900">
+                {moveModalCategory.parent_id
+                  ? categories.find((c) => c.id === moveModalCategory.parent_id)?.name || "Main Category"
+                  : "None (Main Category)"}
+              </span>
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                New Parent
+              </label>
+              <select
+                value={moveTargetParentId}
+                onChange={(e) => setMoveTargetParentId(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e]"
+              >
+                <option value="">None (Main Category)</option>
+                {categories
+                  .filter((c) => !c.parent_id && c.id !== moveModalCategory.id)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={movingCategory}
+                onClick={() => setMoveModalCategory(null)}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={movingCategory}
+                onClick={handleMoveParent}
+                className="rounded-xl bg-[#bf1e2e] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a01825] disabled:opacity-50"
+              >
+                {movingCategory ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </AdminDialog>
+      )}
     </main>
   );
 }
