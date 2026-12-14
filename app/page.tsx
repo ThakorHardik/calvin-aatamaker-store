@@ -257,20 +257,50 @@ export default async function HomePage() {
     }
   });
 
-  const categoryShowcaseCards: CategoryWithCount[] = (rawCategories ?? []).map(
-    (cat) => ({
+  const childrenByParentId = new Map<string, string[]>();
+  (rawCategories ?? []).forEach((cat) => {
+    if (cat.parent_id) {
+      const list = childrenByParentId.get(cat.parent_id) ?? [];
+      list.push(cat.id);
+      childrenByParentId.set(cat.parent_id, list);
+    }
+  });
+
+  const getRecursiveProductCount = (rootId: string): number => {
+    const visited = new Set<string>();
+    const stack = [rootId];
+    let total = 0;
+    while (stack.length > 0) {
+      const currentId = stack.pop()!;
+      if (visited.has(currentId)) continue;
+      visited.add(currentId);
+      total += productCountMap.get(currentId) ?? 0;
+      const children = childrenByParentId.get(currentId);
+      if (children) {
+        for (const childId of children) {
+          if (!visited.has(childId)) {
+            stack.push(childId);
+          }
+        }
+      }
+    }
+    return total;
+  };
+
+  const categoryShowcaseCards: CategoryWithCount[] = (rawCategories ?? [])
+    .filter((cat) => cat.parent_id === null)
+    .map((cat) => ({
       id: cat.id,
       name: cat.name,
       slug: cat.slug,
       description: cat.description,
       image_path: cat.image_path,
       sort_order: cat.sort_order ?? 0,
-      product_count: productCountMap.get(cat.id) ?? 0,
+      product_count: getRecursiveProductCount(cat.id),
       image_url: getProductImageUrl(cat.image_path, supabaseUrl),
       show_on_homepage:
         (cat as Record<string, unknown>).show_on_homepage !== false,
-    })
-  );
+    }));
 
   // 3. Fetch General Store Settings (Contact channels, business address, announcements)
   let generalSettings: Record<string, unknown> | null = null;
