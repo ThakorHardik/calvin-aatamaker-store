@@ -11,6 +11,7 @@ export type ExploreModelProduct = {
   price: number;
   short_description?: string | null;
   image?: string | null;
+  images?: string[];
   category_id?: string | null;
   category_name?: string | null;
 };
@@ -65,6 +66,9 @@ export default function HomepageExploreModels({
   config?: ExploreModelsConfig | null;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [hoveredProductId, setHoveredProductId] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{ isDown: boolean; startX: number; scrollLeft: number }>({
     isDown: false,
@@ -130,6 +134,33 @@ export default function HomepageExploreModels({
     }
     return result;
   }, [products, config]);
+
+  useEffect(() => {
+    setHoveredProductId(null);
+    setGalleryIndex(0);
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (!hoveredProductId) {
+      setGalleryIndex(0);
+      return;
+    }
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const hoveredItem = orderedProducts.find((p) => p.id === hoveredProductId);
+    if (!hoveredItem) return;
+    const validGallery = Array.from(
+      new Set([hoveredItem.image, ...(hoveredItem.images ?? [])].filter((u): u is string => Boolean(u && !failedImages[u])))
+    );
+    if (validGallery.length <= 1) return;
+
+    setGalleryIndex(1);
+    const timer = window.setInterval(() => {
+      setGalleryIndex((prev) => (prev + 1) % validGallery.length);
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [hoveredProductId, orderedProducts, failedImages]);
 
   const scrollToIndex = useCallback(
     (index: number) => {
@@ -256,24 +287,6 @@ export default function HomepageExploreModels({
                 {String(safeIndex + 1).padStart(2, "0")} /{" "}
                 {String(orderedProducts.length).padStart(2, "0")}
               </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={goPrev}
-                  aria-label="Previous model"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={goNext}
-                  aria-label="Next model"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
             </div>
           )}
         </div>
@@ -298,6 +311,14 @@ export default function HomepageExploreModels({
             item.short_description?.trim() ||
             FALLBACK_MODEL_DESCRIPTIONS[item.name.trim().toLowerCase()] ||
             "";
+          const validGallery = Array.from(
+            new Set([item.image, ...(item.images ?? [])].filter((u): u is string => Boolean(u && !failedImages[u])))
+          );
+          const isHoveringThis = hoveredProductId === item.id;
+          const activeImgSrc =
+            isHoveringThis && validGallery.length > 1
+              ? validGallery[galleryIndex % validGallery.length]
+              : validGallery[0] || null;
           return (
             <article
               key={item.id}
@@ -309,21 +330,74 @@ export default function HomepageExploreModels({
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 sm:gap-8 lg:gap-12">
                 {/* Large Product Image (Open Editorial Stage, No Box Border) */}
-                <div className="lg:col-span-7 relative flex items-center justify-center p-4 sm:p-8 min-h-[260px] sm:min-h-[340px] lg:min-h-[440px]">
+                <div className="lg:col-span-7 flex flex-col items-center">
                   <div
-                    className="pointer-events-none absolute inset-6 rounded-full bg-radial from-[#EDE3D6]/55 via-[#F5EFE6]/25 to-transparent blur-2xl"
-                    aria-hidden="true"
-                  />
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      draggable={false}
-                      className="relative z-10 max-h-[250px] sm:max-h-[320px] lg:max-h-[400px] w-auto object-contain select-none drop-shadow-[0_20px_28px_rgba(36,36,36,0.12)] transition-transform duration-500"
+                    onMouseEnter={() => setHoveredProductId(item.id)}
+                    onMouseLeave={() => setHoveredProductId((prev) => (prev === item.id ? null : prev))}
+                    className="relative flex w-full items-center justify-center p-4 sm:px-14 sm:py-8 min-h-[260px] sm:min-h-[340px] lg:min-h-[440px]"
+                  >
+                    <div
+                      className="pointer-events-none absolute inset-6 rounded-full bg-radial from-[#EDE3D6]/55 via-[#F5EFE6]/25 to-transparent blur-2xl"
+                      aria-hidden="true"
                     />
-                  ) : (
-                    <div className="relative z-10 flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#D6CFC3] text-xs text-[#7D847E]">
-                      Product Image
+
+                    {orderedProducts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={goPrev}
+                        aria-label="Previous model"
+                        className="hidden sm:inline-flex absolute left-2 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                    )}
+
+                    {activeImgSrc ? (
+                      <img
+                        key={activeImgSrc}
+                        src={activeImgSrc}
+                        alt={item.name}
+                        draggable={false}
+                        onError={() => setFailedImages((prev) => ({ ...prev, [activeImgSrc]: true }))}
+                        className="relative z-10 max-h-[250px] sm:max-h-[320px] lg:max-h-[400px] w-auto object-contain select-none drop-shadow-[0_20px_28px_rgba(36,36,36,0.12)] transition-opacity duration-300"
+                      />
+                    ) : (
+                      <div className="relative z-10 flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#D6CFC3] text-xs text-[#7D847E]">
+                        Product Image
+                      </div>
+                    )}
+
+                    {orderedProducts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={goNext}
+                        aria-label="Next model"
+                        className="hidden sm:inline-flex absolute right-2 top-1/2 z-20 h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCD5CA] bg-white/95 text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Mobile-only balanced arrows directly below image */}
+                  {orderedProducts.length > 1 && (
+                    <div className="mt-2 flex sm:hidden items-center justify-center gap-4">
+                      <button
+                        type="button"
+                        onClick={goPrev}
+                        aria-label="Previous model"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={goNext}
+                        aria-label="Next model"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#DCD5CA] bg-white text-[#C82026] shadow-sm transition hover:border-[#C82026] hover:bg-[#C82026] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
                     </div>
                   )}
                 </div>
