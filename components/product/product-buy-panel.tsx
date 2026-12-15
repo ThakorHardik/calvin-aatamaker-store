@@ -6,14 +6,33 @@ import {
   CreditCard,
   Heart,
   Minus,
+  Monitor,
   Plus,
+  Settings,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
   Truck,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { PincodeChecker } from "@/components/product/pincode-checker";
+
+export type ProductHighlightItem = {
+  id: string;
+  title: string;
+  desc: string;
+  icon?: string;
+  isEnabled?: boolean;
+};
+
+const HIGHLIGHT_ICON_MAP: Record<string, LucideIcon> = {
+  Zap,
+  ShieldCheck,
+  Settings,
+  Sparkles,
+  Monitor,
+};
 
 interface ProductVariant {
   id: string;
@@ -49,6 +68,7 @@ interface ProductBuyPanelProps {
   isAdding: boolean;
   cartMessage?: string;
   badgeText?: string;
+  highlights?: ProductHighlightItem[];
 }
 
 function formatINR(amount: number) {
@@ -71,6 +91,7 @@ export function ProductBuyPanel({
   isAdding,
   cartMessage,
   badgeText,
+  highlights = [],
 }: ProductBuyPanelProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
 
@@ -173,14 +194,43 @@ export function ProductBuyPanel({
               isAvailable ? "text-emerald-800" : "text-red-700"
             }`}
           >
-            {isAvailable
-              ? currentStock <= 5
-                ? `Hurry, only ${currentStock} units left in stock!`
-                : `In Stock (${currentStock} units available) — Ready to Dispatch`
-              : "Currently Out of Stock"}
+            {isAvailable ? "Available — Ready to Dispatch" : "Currently Out of Stock"}
           </span>
         </div>
       </div>
+
+      {/* Product Highlights (Admin-configured) */}
+      {highlights.filter((h) => h.isEnabled !== false && h.title?.trim()).length > 0 && (
+        <div className="space-y-2.5 border-t border-[#EAE3D8] pt-3.5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
+            PRODUCT HIGHLIGHTS
+          </div>
+          <div className="divide-y divide-[#F0E9DF]">
+            {highlights
+              .filter((h) => h.isEnabled !== false && h.title?.trim())
+              .map((h) => {
+                const Icon = h.icon && HIGHLIGHT_ICON_MAP[h.icon] ? HIGHLIGHT_ICON_MAP[h.icon] : null;
+                return (
+                  <div key={h.id} className="flex items-start gap-3 py-2.5 first:pt-1 last:pb-1">
+                    {Icon && (
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FFF8F7] text-[#C82026] border border-[#C82026]/15">
+                        <Icon size={15} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-[#242424]">{h.title}</div>
+                      {h.desc && (
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-[#5E5854]">
+                          {h.desc}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Variant Selector (if active variants exist) */}
       {activeVariants.length > 0 && (

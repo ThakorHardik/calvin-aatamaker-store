@@ -45,6 +45,7 @@ type PincodeCheckResult = {
   cutoffMessage: string;
   remoteAreaNote?: string | null;
   serviceTerms?: string[];
+  serviceRequestUrl?: string;
 };
 
 const STORAGE_KEY = "calvin-checked-pincode";
@@ -202,7 +203,9 @@ export function PincodeChecker() {
                 {result.deliveryAvailable ? (
                   <>
                     <span className="font-semibold text-[#242424]">
-                      Estimated delivery in {result.minDays ?? 10}–{result.maxDays ?? 15} days ({result.estimatedStartDate} – {result.estimatedEndDate})
+                      {result.shippingCharge === 0
+                        ? `Free delivery between ${result.estimatedStartDate} – ${result.estimatedEndDate} if you order now.`
+                        : `Delivery (₹${result.shippingCharge}) between ${result.estimatedStartDate} – ${result.estimatedEndDate} if you order now.`}
                     </span>
                     <div className="text-[11px] text-[#5E5854]">
                       {result.cutoffMessage} Subject to address and courier confirmation.
@@ -254,11 +257,24 @@ export function PincodeChecker() {
                 {showTerms ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </button>
               {showTerms && (
-                <ul className="mt-2 space-y-1 text-[11px] text-[#5E5854] list-disc pl-4">
-                  {result.serviceTerms.map((term, idx) => (
-                    <li key={idx}>{term}</li>
-                  ))}
-                </ul>
+                <div className="mt-2 space-y-1.5 text-[11px] text-[#5E5854]">
+                  <ul className="space-y-1 list-disc pl-4">
+                    {result.serviceTerms.map((term, idx) => (
+                      <li key={idx}>{term}</li>
+                    ))}
+                  </ul>
+                  <div className="pt-1">
+                    <span className="font-semibold text-[#242424]">Register service: </span>
+                    <a
+                      href={result.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#C82026] hover:underline"
+                    >
+                      Submit your request through our Service Request form →
+                    </a>
+                  </div>
+                </div>
               )}
             </div>
           )}

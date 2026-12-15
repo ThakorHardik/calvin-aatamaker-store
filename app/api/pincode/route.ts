@@ -28,6 +28,7 @@ export type DeliveryServiceSettings = {
   partialCodMethod: string;
   serviceTermsEnabled: boolean;
   serviceTerms: string[];
+  serviceRequestUrl: string;
   pincodes: PincodeRule[];
 };
 
@@ -41,7 +42,8 @@ const DEFAULT_SETTINGS: DeliveryServiceSettings = {
   codMode: "full_online",
   partialCodAdvance: 1000,
   partialCodMethod: "UPI",
-  serviceTermsEnabled: false,
+  serviceTermsEnabled: true,
+  serviceRequestUrl: "https://forms.gle/Kcp5rPxwfji44SWNA",
   serviceTerms: [
     "First response: our service team attends your request within 3 to 15 working days of registration, depending on your location.",
     "Spare parts: if a part has to be sent from our factory, its transit time is extra.",
@@ -203,5 +205,6 @@ export async function GET(req: NextRequest) {
       : `Order before ${settings.cutoffHourIST}:00 PM IST for same-day processing.`,
     remoteAreaNote: matchedRule?.remoteAreaNote || null,
     serviceTerms: settings.serviceTermsEnabled ? settings.serviceTerms : [],
+    serviceRequestUrl: settings.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA",
   });
 }
