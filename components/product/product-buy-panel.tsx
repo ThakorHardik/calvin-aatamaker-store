@@ -3,8 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  CheckCircle2,
   CreditCard,
   Heart,
+  Layers,
   Minus,
   Monitor,
   Plus,
@@ -13,6 +15,7 @@ import {
   ShoppingCart,
   Sparkles,
   Truck,
+  Wind,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +35,8 @@ const HIGHLIGHT_ICON_MAP: Record<string, LucideIcon> = {
   Settings,
   Sparkles,
   Monitor,
+  Layers,
+  Wind,
 };
 
 interface ProductVariant {
@@ -118,8 +123,6 @@ export function ProductBuyPanel({
     ? Math.round((savingsAmount / Number(comparePrice)) * 100)
     : 0;
 
-  // Indicative monthly EMI (approx 24-month or 12-month)
-  const indicativeEmi = Math.round(Number(currentPrice) / 24);
 
   return (
     <div className="space-y-6">
@@ -168,18 +171,16 @@ export function ProductBuyPanel({
           )}
         </div>
 
-        {/* Taxes & EMI Illustrative Breakdown */}
-        <div className="mt-3 rounded-xl bg-stone-50 border border-stone-200/70 p-3 text-xs text-stone-600">
-          <div className="flex flex-wrap items-center justify-between gap-1.5 font-medium">
+        {/* GST & COD Badges */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
             <span>Inclusive of all GST &amp; Taxes</span>
-            <span className="inline-flex items-center gap-1 font-semibold text-stone-800">
-              <CreditCard size={13} className="text-red-700" />
-              Illustrative EMI from {formatINR(indicativeEmi)}/mo
-            </span>
-          </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500">
-            *Illustrative calculation based on a 24-month tenure. This is an estimated mathematical figure, not a formal bank EMI offer. Final EMI availability, tenure, interest rates, and processing fees are determined by your card-issuing bank at checkout. No-Cost EMI is not offered without a certified merchant financing tie-up.
-          </p>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FBF8F4] px-3 py-1 text-xs font-semibold text-[#242424]">
+            <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+            <span>Cash on Delivery available</span>
+          </span>
         </div>
 
         {/* Stock Status Indicator */}
@@ -205,15 +206,15 @@ export function ProductBuyPanel({
           <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
             PRODUCT HIGHLIGHTS
           </div>
-          <div className="divide-y divide-[#F0E9DF]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {highlights
               .filter((h) => h.isEnabled !== false && h.title?.trim())
               .map((h) => {
                 const Icon = h.icon && HIGHLIGHT_ICON_MAP[h.icon] ? HIGHLIGHT_ICON_MAP[h.icon] : null;
                 return (
-                  <div key={h.id} className="flex items-start gap-3 py-2.5 first:pt-1 last:pb-1">
+                  <div key={h.id} className="flex items-start gap-2.5 rounded-xl bg-[#FBF8F4]/70 p-2.5">
                     {Icon && (
-                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FFF8F7] text-[#C82026] border border-[#C82026]/15">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-[#C82026] border border-[#EAE3D8]">
                         <Icon size={15} />
                       </div>
                     )}

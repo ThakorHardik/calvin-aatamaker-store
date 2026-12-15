@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Loader2,
   MapPin,
@@ -53,6 +55,7 @@ export function PincodeChecker() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PincodeCheckResult | null>(null);
+  const [showTerms, setShowTerms] = useState(false);
 
   const checkPincode = async (codeToCheck: string) => {
     const clean = codeToCheck.trim();
@@ -217,34 +220,45 @@ export function PincodeChecker() {
           </div>
 
           {Array.isArray(result.serviceTerms) && result.serviceTerms.length > 0 && (
-            <div className="border-t border-[#EAE3D8] pt-3 space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
-                SERVICE TERMS
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#5E5854]">
-                {result.serviceTerms.map((term, idx) => {
-                  const colonIdx = term.indexOf(":");
-                  const label = colonIdx > 0 ? term.slice(0, colonIdx + 1) : "";
-                  const body = colonIdx > 0 ? term.slice(colonIdx + 1).trim() : term;
-                  return (
-                    <div key={idx} className="rounded-xl border border-[#EAE3D8] bg-white p-2.5 leading-relaxed">
-                      {label && <span className="font-bold text-[#242424]">{label} </span>}
-                      <span>{body}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="pt-1 text-xs">
-                <span className="font-bold text-[#242424]">Register service: </span>
-                <a
-                  href={result.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-bold text-[#C82026] hover:underline"
-                >
-                  Submit your request through our Service Request form →
-                </a>
-              </div>
+            <div className="border-t border-[#EAE3D8] pt-3">
+              <button
+                type="button"
+                onClick={() => setShowTerms((v) => !v)}
+                aria-expanded={showTerms}
+                className="flex w-full items-center justify-between text-xs font-bold uppercase tracking-wider text-[#242424] hover:text-[#C82026] transition-colors"
+              >
+                <span>Service Terms</span>
+                {showTerms ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+
+              {showTerms && (
+                <div className="mt-3 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#5E5854]">
+                    {result.serviceTerms.map((term, idx) => {
+                      const colonIdx = term.indexOf(":");
+                      const label = colonIdx > 0 ? term.slice(0, colonIdx + 1) : "";
+                      const body = colonIdx > 0 ? term.slice(colonIdx + 1).trim() : term;
+                      return (
+                        <div key={idx} className="rounded-xl border border-[#EAE3D8] bg-white p-2.5 leading-relaxed">
+                          {label && <span className="font-bold text-[#242424]">{label} </span>}
+                          <span>{body}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="pt-1 text-xs">
+                    <span className="font-bold text-[#242424]">Register service: </span>
+                    <a
+                      href={result.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#C82026] hover:underline"
+                    >
+                      Submit your request through our Service Request form →
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
