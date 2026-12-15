@@ -13,6 +13,7 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
+import { PincodeChecker } from "@/components/product/pincode-checker";
 
 interface ProductVariant {
   id: string;
@@ -242,6 +243,9 @@ export function ProductBuyPanel({
           </div>
         </div>
       )}
+
+      {/* Pincode Delivery & Service Checker */}
+      <PincodeChecker />
 
       {/* Quantity & Actions Row */}
       <div className="space-y-3 pt-1">
