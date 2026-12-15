@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CreditCard,
   Loader2,
   MapPin,
@@ -55,8 +53,6 @@ export function PincodeChecker() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PincodeCheckResult | null>(null);
-  const [showTerms, setShowTerms] = useState(false);
-  const [showOffices, setShowOffices] = useState(false);
 
   const checkPincode = async (codeToCheck: string) => {
     const clean = codeToCheck.trim();
@@ -101,11 +97,11 @@ export function PincodeChecker() {
   }, []);
 
   return (
-    <div className="rounded-2xl border border-[#EAE3D8] bg-[#FBF8F4] p-4 space-y-3">
+    <div className="rounded-2xl border border-[#EAE3D8] bg-[#FBF8F4] p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#242424]">
+        <h3 className="text-[17px] sm:text-[19px] font-bold tracking-tight text-[#242424] uppercase">
           Check delivery &amp; service at your pincode
-        </span>
+        </h3>
       </div>
 
       {!result ? (
@@ -114,7 +110,7 @@ export function PincodeChecker() {
             e.preventDefault();
             void checkPincode(pincode);
           }}
-          className="flex flex-col sm:flex-row gap-2"
+          className="flex flex-col sm:flex-row gap-2.5"
         >
           <input
             type="text"
@@ -122,46 +118,36 @@ export function PincodeChecker() {
             maxLength={6}
             value={pincode}
             onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="Enter 6-digit pincode"
+            placeholder="Enter 6-digit PIN code"
             aria-label="6-digit pincode"
-            className="flex-1 min-h-[42px] rounded-xl border border-[#DDD5C9] bg-white px-3.5 py-2 text-sm font-semibold text-[#242424] outline-none focus:border-[#C82026]"
+            className="flex-1 min-h-[48px] rounded-xl border border-[#DDD5C9] bg-white px-4 py-2.5 text-base font-semibold text-[#242424] outline-none focus:border-[#C82026]"
           />
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#C82026] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#A6191E] disabled:opacity-60"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#C82026] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#A6191E] disabled:opacity-60"
           >
-            {loading ? <Loader2 size={14} className="animate-spin" /> : null}
+            {loading ? <Loader2 size={15} className="animate-spin" /> : null}
             <span>Check</span>
           </button>
         </form>
       ) : (
-        <div className="space-y-2.5 text-xs">
+        <div className="space-y-3 text-sm">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2">
-              <MapPin size={15} className="mt-0.5 text-[#C82026] shrink-0" />
+              <MapPin size={16} className="mt-0.5 text-[#C82026] shrink-0" />
               <div>
                 <div className="font-bold text-[#242424]">Pincode {result.pincode}</div>
-                <div className="text-[#5E5854]">
+                <div className="text-xs sm:text-sm text-[#5E5854]">
                   {result.postOffices && result.postOffices.length > 1
                     ? `${result.postOffices
                         .slice(0, 3)
                         .map((o) => o.name)
-                        .join(", ")} and ${result.postOffices.length - 3 > 0 ? `${result.postOffices.length - 3} other associated post offices` : "associated post offices"}`
+                        .join(", ")} & nearby`
                     : result.locality}
                   {result.district ? ` – ${result.district}` : ""}
                   {result.state ? `, ${result.state}` : ""}
                 </div>
-                {result.postOffices && result.postOffices.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowOffices((v) => !v)}
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#C82026] hover:underline"
-                  >
-                    <span>{showOffices ? "Hide associated post offices" : `View all ${result.postOffices.length} associated post offices`}</span>
-                    {showOffices ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                  </button>
-                )}
               </div>
             </div>
             <button
@@ -170,29 +156,13 @@ export function PincodeChecker() {
                 setResult(null);
                 setError(null);
               }}
-              className="text-[11px] font-bold text-[#C82026] hover:underline shrink-0"
+              className="text-xs font-bold text-[#C82026] hover:underline shrink-0"
             >
-              Change Pincode
+              Change
             </button>
           </div>
 
-          {showOffices && result.postOffices && result.postOffices.length > 0 && (
-            <div className="max-h-40 overflow-y-auto rounded-xl border border-[#EAE3D8] bg-white p-2.5 space-y-1.5">
-              {result.postOffices.map((po, idx) => (
-                <div key={`${po.name}-${idx}`} className="border-b border-[#F3EDE4] pb-1.5 last:border-b-0 last:pb-0 text-[11px]">
-                  <div className="font-bold text-[#242424]">
-                    {po.name} {po.officeType ? `(${po.officeType})` : ""}
-                  </div>
-                  <div className="text-[#5E5854]">
-                    {po.deliveryStatus} · {po.district}, {po.state}
-                    {po.division ? ` · Div: ${po.division}` : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="space-y-1.5 border-t border-[#EAE3D8] pt-2.5">
+          <div className="space-y-2 border-t border-[#EAE3D8] pt-3 text-xs sm:text-sm">
             <div className="flex items-start gap-2">
               {result.deliveryAvailable ? (
                 <Truck size={14} className="mt-0.5 text-emerald-700 shrink-0" />
@@ -247,35 +217,34 @@ export function PincodeChecker() {
           </div>
 
           {Array.isArray(result.serviceTerms) && result.serviceTerms.length > 0 && (
-            <div className="border-t border-[#EAE3D8] pt-2">
-              <button
-                type="button"
-                onClick={() => setShowTerms((v) => !v)}
-                className="flex w-full items-center justify-between text-[11px] font-bold text-[#242424]"
-              >
-                <span>Service Terms</span>
-                {showTerms ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-              {showTerms && (
-                <div className="mt-2 space-y-1.5 text-[11px] text-[#5E5854]">
-                  <ul className="space-y-1 list-disc pl-4">
-                    {result.serviceTerms.map((term, idx) => (
-                      <li key={idx}>{term}</li>
-                    ))}
-                  </ul>
-                  <div className="pt-1">
-                    <span className="font-semibold text-[#242424]">Register service: </span>
-                    <a
-                      href={result.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-bold text-[#C82026] hover:underline"
-                    >
-                      Submit your request through our Service Request form →
-                    </a>
-                  </div>
-                </div>
-              )}
+            <div className="border-t border-[#EAE3D8] pt-3 space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
+                SERVICE TERMS
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#5E5854]">
+                {result.serviceTerms.map((term, idx) => {
+                  const colonIdx = term.indexOf(":");
+                  const label = colonIdx > 0 ? term.slice(0, colonIdx + 1) : "";
+                  const body = colonIdx > 0 ? term.slice(colonIdx + 1).trim() : term;
+                  return (
+                    <div key={idx} className="rounded-xl border border-[#EAE3D8] bg-white p-2.5 leading-relaxed">
+                      {label && <span className="font-bold text-[#242424]">{label} </span>}
+                      <span>{body}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="pt-1 text-xs">
+                <span className="font-bold text-[#242424]">Register service: </span>
+                <a
+                  href={result.serviceRequestUrl || "https://forms.gle/Kcp5rPxwfji44SWNA"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-[#C82026] hover:underline"
+                >
+                  Submit your request through our Service Request form →
+                </a>
+              </div>
             </div>
           )}
         </div>
