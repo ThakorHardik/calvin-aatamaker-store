@@ -13,6 +13,17 @@ import {
   XCircle,
 } from "lucide-react";
 
+type PostOfficeRecord = {
+  name: string;
+  officeType: string;
+  deliveryStatus: string;
+  division: string;
+  region: string;
+  circle: string;
+  district: string;
+  state: string;
+};
+
 type PincodeCheckResult = {
   valid: boolean;
   pincode: string;
@@ -20,6 +31,9 @@ type PincodeCheckResult = {
   locality: string;
   district: string;
   state: string;
+  postOffices?: PostOfficeRecord[];
+  minDays?: number;
+  maxDays?: number;
   deliveryAvailable: boolean;
   serviceAvailable: boolean;
   codMode: "full_online" | "cod" | "partial_cod";
@@ -41,6 +55,7 @@ export function PincodeChecker() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PincodeCheckResult | null>(null);
   const [showTerms, setShowTerms] = useState(false);
+  const [showOffices, setShowOffices] = useState(false);
 
   const checkPincode = async (codeToCheck: string) => {
     const clean = codeToCheck.trim();
@@ -127,10 +142,25 @@ export function PincodeChecker() {
               <div>
                 <div className="font-bold text-[#242424]">Pincode {result.pincode}</div>
                 <div className="text-[#5E5854]">
-                  {result.locality}
+                  {result.postOffices && result.postOffices.length > 1
+                    ? `${result.postOffices
+                        .slice(0, 3)
+                        .map((o) => o.name)
+                        .join(", ")} and ${result.postOffices.length - 3 > 0 ? `${result.postOffices.length - 3} other associated post offices` : "associated post offices"}`
+                    : result.locality}
                   {result.district ? ` – ${result.district}` : ""}
                   {result.state ? `, ${result.state}` : ""}
                 </div>
+                {result.postOffices && result.postOffices.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOffices((v) => !v)}
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#C82026] hover:underline"
+                  >
+                    <span>{showOffices ? "Hide associated post offices" : `View all ${result.postOffices.length} associated post offices`}</span>
+                    {showOffices ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                  </button>
+                )}
               </div>
             </div>
             <button
@@ -145,6 +175,22 @@ export function PincodeChecker() {
             </button>
           </div>
 
+          {showOffices && result.postOffices && result.postOffices.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-[#EAE3D8] bg-white p-2.5 space-y-1.5">
+              {result.postOffices.map((po, idx) => (
+                <div key={`${po.name}-${idx}`} className="border-b border-[#F3EDE4] pb-1.5 last:border-b-0 last:pb-0 text-[11px]">
+                  <div className="font-bold text-[#242424]">
+                    {po.name} {po.officeType ? `(${po.officeType})` : ""}
+                  </div>
+                  <div className="text-[#5E5854]">
+                    {po.deliveryStatus} · {po.district}, {po.state}
+                    {po.division ? ` · Div: ${po.division}` : ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-1.5 border-t border-[#EAE3D8] pt-2.5">
             <div className="flex items-start gap-2">
               {result.deliveryAvailable ? (
@@ -156,10 +202,11 @@ export function PincodeChecker() {
                 {result.deliveryAvailable ? (
                   <>
                     <span className="font-semibold text-[#242424]">
-                      {result.shippingCharge === 0 ? "Free delivery" : `Delivery ₹${result.shippingCharge}`} estimated between{" "}
-                      {result.estimatedStartDate} and {result.estimatedEndDate}
+                      Estimated delivery in {result.minDays ?? 10}–{result.maxDays ?? 15} days ({result.estimatedStartDate} – {result.estimatedEndDate})
                     </span>
-                    <div className="text-[11px] text-[#5E5854]">{result.cutoffMessage}</div>
+                    <div className="text-[11px] text-[#5E5854]">
+                      {result.cutoffMessage} Subject to address and courier confirmation.
+                    </div>
                   </>
                 ) : (
                   <span className="font-semibold text-[#C82026]">

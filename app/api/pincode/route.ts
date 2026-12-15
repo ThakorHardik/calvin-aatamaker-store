@@ -33,9 +33,9 @@ export type DeliveryServiceSettings = {
 
 const DEFAULT_SETTINGS: DeliveryServiceSettings = {
   cutoffHourIST: 12,
-  processingDays: 1,
-  defaultTransitDaysMin: 4,
-  defaultTransitDaysMax: 7,
+  processingDays: 0,
+  defaultTransitDaysMin: 10,
+  defaultTransitDaysMax: 15,
   freeDeliveryEnabled: true,
   defaultShippingCharge: 0,
   codMode: "full_online",
@@ -117,29 +117,51 @@ export async function GET(req: NextRequest) {
   let locality = matchedRule?.locality || "";
   let district = matchedRule?.district || "";
   let state = matchedRule?.state || "";
+  let postOffices: Array<{
+    name: string;
+    officeType: string;
+    deliveryStatus: string;
+    division: string;
+    region: string;
+    circle: string;
+    district: string;
+    state: string;
+  }> = [];
 
-  if (!matchedRule) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`https://api.postalpincode.in/pincode/${code}`, {
-        signal: controller.signal,
-        next: { revalidate: 86400 },
-      });
-      clearTimeout(timeout);
-      if (res.ok) {
-        const json = await res.json();
-        const postOffice = json?.[0]?.PostOffice?.[0];
-        if (postOffice) {
-          locality = postOffice.Name || "";
-          district = postOffice.District || "";
-          state = postOffice.State || "";
-        }
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`https://api.postalpincode.in/pincode/${code}`, {
+      signal: controller.signal,
+      next: { revalidate: 86400 },
+    });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const json = await res.json();
+      const rawOffices = Array.isArray(json?.[0]?.PostOffice) ? json[0].PostOffice : [];
+      postOffices = rawOffices.map((po: Record<string, string>) => ({
+        name: po.Name || "",
+        officeType: po.BranchType || "",
+        deliveryStatus: po.DeliveryStatus || "",
+        division: po.Division || "",
+        region: po.Region || "",
+        circle: po.Circle || "",
+        district: po.District || "",
+        state: po.State || "",
+      }));
+      if (postOffices.length > 0) {
+        if (!locality) locality = postOffices[0].name;
+        if (!district) district = postOffices[0].district;
+        if (!state) state = postOffices[0].state;
       }
-    } catch {
-      // Provider timeout or unavailable
     }
+  } catch {
+    // Provider timeout or unavailable
   }
+
+  const distinctDistricts = Array.from(new Set(postOffices.map((p) => p.district).filter(Boolean)));
+  const distinctStates = Array.from(new Set(postOffices.map((p) => p.state).filter(Boolean)));
+  const recognised = Boolean(matchedRule || postOffices.length > 0);
 
   const istHour = getISTHour();
   const afterCutoff = istHour >= settings.cutoffHourIST;
@@ -151,7 +173,7 @@ export async function GET(req: NextRequest) {
   const startDate = new Date(now.getTime() + (baseOffsetDays + minDays) * 86400000);
   const endDate = new Date(now.getTime() + (baseOffsetDays + maxDays) * 86400000);
 
-  const deliveryAvailable = matchedRule ? matchedRule.deliveryAvailable : false;
+  const deliveryAvailable = matchedRule ? matchedRule.deliveryAvailable : recognised;
   const serviceAvailable = matchedRule ? matchedRule.serviceAvailable : false;
   const codMode = matchedRule?.codMode || settings.codMode;
   const shippingCharge = settings.freeDeliveryEnabled
@@ -161,10 +183,13 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     valid: true,
     pincode: code,
-    recognised: Boolean(matchedRule || locality || district || state),
+    recognised,
     locality: locality || "Standard Delivery Zone",
-    district,
-    state,
+    district: distinctDistricts.join(", ") || district,
+    state: distinctStates.join(", ") || state,
+    postOffices,
+    minDays,
+    maxDays,
     deliveryAvailable,
     serviceAvailable,
     codMode,
