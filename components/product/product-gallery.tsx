@@ -28,9 +28,14 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
   const [isZooming, setIsZooming] = useState(false);
   const [zoomCoords, setZoomCoords] = useState({ x: 50, y: 50 });
   const [imgError, setImgError] = useState<Record<string, boolean>>({});
+  const [imgLoaded, setImgLoaded] = useState<Record<string, boolean>>({});
 
   const imageContainerRef = useRef<HTMLDivElement>(null);
-  const currentImage = images[selectedIndex] ?? null;
+  const candidateImage = images[selectedIndex] ?? null;
+  const currentImage =
+    candidateImage && !imgError[candidateImage.id]
+      ? candidateImage
+      : images.find((img) => !imgError[img.id]) ?? null;
 
   // Handle Mouse Move for Loupe / Zoom
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -67,10 +72,13 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
         onMouseEnter={() => setIsZooming(true)}
         onMouseLeave={() => setIsZooming(false)}
         onMouseMove={handleMouseMove}
-        className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl border border-[#EAE3D8] bg-white p-6 sm:p-10 shadow-xs cursor-crosshair transition duration-300"
+        className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#FBF8F4] p-6 sm:p-10 cursor-crosshair transition duration-300"
       >
-        {currentImage && !imgError[currentImage.id] ? (
+        {currentImage ? (
           <>
+            {!imgLoaded[currentImage.id] && (
+              <div className="absolute inset-6 rounded-xl bg-[#EFE8DE] animate-pulse" aria-hidden="true" />
+            )}
             <Image
               key={currentImage.id}
               src={currentImage.url}
@@ -78,6 +86,10 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               width={900}
               height={900}
               priority
+              unoptimized
+              onLoad={() =>
+                setImgLoaded((prev) => ({ ...prev, [currentImage.id]: true }))
+              }
               onError={() =>
                 setImgError((prev) => ({ ...prev, [currentImage.id]: true }))
               }
@@ -129,10 +141,10 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
                 key={img.id}
                 type="button"
                 onClick={() => setSelectedIndex(idx)}
-                className={`relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-white p-1.5 transition-all duration-200 ${
+                className={`relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[#FBF8F4] p-1.5 transition-all duration-200 ${
                   isSelected
-                    ? "border-red-700 ring-2 ring-red-700/20 shadow-xs scale-102"
-                    : "border-stone-200 hover:border-stone-400 opacity-70 hover:opacity-100"
+                    ? "border-[#C82026] ring-2 ring-[#C82026]/20 shadow-xs"
+                    : "border-[#E5DDD0] hover:border-[#C82026]/50 opacity-75 hover:opacity-100"
                 }`}
                 title={img.alt || `View angle ${idx + 1}`}
               >
@@ -142,6 +154,8 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
                     alt={img.alt || `Product thumbnail ${idx + 1}`}
                     width={100}
                     height={100}
+                    unoptimized
+                    loading="lazy"
                     onError={() =>
                       setImgError((prev) => ({ ...prev, [img.id]: true }))
                     }
@@ -196,6 +210,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               alt={currentImage.alt || productName}
               width={1400}
               height={1400}
+              unoptimized
               className="max-h-[85vh] max-w-[85vw] object-contain select-none"
             />
           </div>
@@ -235,6 +250,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
                     alt={img.alt || "Thumbnail"}
                     width={48}
                     height={48}
+                    unoptimized
                     className="h-full w-full object-contain bg-white/5"
                   />
                 </button>
