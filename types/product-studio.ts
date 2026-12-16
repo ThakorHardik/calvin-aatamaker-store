@@ -39,6 +39,44 @@ export interface TechnicalSpecField {
   category: "Physical" | "Electrical" | "Milling" | "General";
   sortOrder: number;
   isActive: boolean;
+  isHighlighted?: boolean;
+  badgeText?: string;
+}
+
+export interface WarrantyCoveredItem {
+  id: string;
+  name: string;
+  duration: string;
+  description?: string;
+  isEnabled: boolean;
+  sortOrder: number;
+}
+
+export interface WarrantyExcludedItem {
+  id: string;
+  name: string;
+  explanation?: string;
+  isEnabled: boolean;
+  sortOrder: number;
+}
+
+export interface WarrantyNoteItem {
+  id: string;
+  text: string;
+  isEnabled: boolean;
+  sortOrder: number;
+}
+
+export interface WarrantyCoverageConfig {
+  coveredItems: WarrantyCoveredItem[];
+  excludedItems: WarrantyExcludedItem[];
+  additionalNotes: WarrantyNoteItem[];
+  serviceResponseTimeline?: string;
+  visitCharges?: string;
+  sparePartsConditions?: string;
+  remoteAreaPolicy?: string;
+  serviceRequestUrl?: string;
+  proofOfPurchaseRequired?: boolean;
 }
 
 export interface ProductFaqItem {
@@ -67,11 +105,60 @@ export interface ProductStudioSectionConfig {
   sortOrder: number;
 }
 
+export interface ExternalContactConfig {
+  whatsappEnabled: boolean;
+  whatsappNumber: string;
+  whatsappMessage?: string;
+  amazonEnabled: boolean;
+  amazonUrl?: string;
+}
+
+export interface BladeOptionConfig {
+  id: string;
+  name: string;
+  bladeCount: number;
+  description?: string;
+  priceAdjustment: number;
+  isDefault?: boolean;
+  isEnabled?: boolean;
+}
+
+export interface BladeConfiguration {
+  enabled: boolean;
+  options: BladeOptionConfig[];
+}
+
+export interface ProductKeyFeature {
+  id: string;
+  title: string;
+  description: string;
+  iconName?: string;
+  sortOrder: number;
+  isEnabled: boolean;
+}
+
+export interface DescriptionSubsection {
+  id: string;
+  heading: string;
+  body: string;
+  isEnabled: boolean;
+  sortOrder: number;
+}
+
+export interface ProductDescriptionContent {
+  title?: string;
+  introduction?: string;
+  subsections?: DescriptionSubsection[];
+  isDraft?: boolean;
+}
+
 export interface ProductStudioConfig {
   productId: string;
   badgeText?: string;
   customTitle?: string | null;
   customSubtitle?: string | null;
+  externalContact?: ExternalContactConfig;
+  bladeConfig?: BladeConfiguration;
   sections: {
     hero: ProductStudioSectionConfig;
     highlights: ProductStudioSectionConfig;
@@ -89,6 +176,9 @@ export interface ProductStudioConfig {
   confidence: ConfidenceItem[];
   warrantyNotice: string;
   shippingNotice: string;
+  warrantyCoverage?: WarrantyCoverageConfig;
+  keyFeatures?: ProductKeyFeature[];
+  descriptionContent?: ProductDescriptionContent;
   updatedAt?: string;
 }
 

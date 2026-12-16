@@ -1,4 +1,4 @@
-import { Box, Ruler } from "lucide-react";
+import { Star } from "lucide-react";
 import type { TechnicalSpecField } from "@/types/product-studio";
 
 interface ProductSpecificationsTableProps {
@@ -14,6 +14,14 @@ interface ProductSpecificationsTableProps {
   customSpecs?: TechnicalSpecField[];
 }
 
+interface DisplaySpecRow {
+  id: string;
+  label: string;
+  value: string;
+  isHighlighted?: boolean;
+  badgeText?: string;
+}
+
 export function ProductSpecificationsTable({
   title = "Technical Specifications",
   subtitle = "Authoritative dimensional and electrical engineering parameters verified from direct manufacturing data.",
@@ -22,132 +30,94 @@ export function ProductSpecificationsTable({
   sku,
   customSpecs = [],
 }: ProductSpecificationsTableProps) {
-  // Built-in verified physical rows
-  const physicalRows: Array<{ label: string; value: string }> = [];
+  const rows: DisplaySpecRow[] = [];
 
   if (dimensions?.height) {
-    physicalRows.push({ label: "Cabinet Height", value: `${dimensions.height} cm` });
+    rows.push({ id: "dim-h", label: "Cabinet Height", value: `${dimensions.height} cm` });
   }
   if (dimensions?.width) {
-    physicalRows.push({ label: "Cabinet Width", value: `${dimensions.width} cm` });
+    rows.push({ id: "dim-w", label: "Cabinet Width", value: `${dimensions.width} cm` });
   }
   if (dimensions?.depth) {
-    physicalRows.push({ label: "Cabinet Depth", value: `${dimensions.depth} cm` });
+    rows.push({ id: "dim-d", label: "Cabinet Depth", value: `${dimensions.depth} cm` });
   }
-  // Weight is only shown if confirmed non-null in DB!
   if (weightKg !== null && weightKg !== undefined) {
-    physicalRows.push({ label: "Machine Net Weight", value: `${weightKg} kg` });
+    rows.push({ id: "weight", label: "Machine Net Weight", value: `${weightKg} kg` });
   }
   if (sku) {
-    physicalRows.push({ label: "Model SKU Code", value: sku });
+    rows.push({ id: "sku", label: "Model SKU Code", value: sku });
   }
 
-  // Active custom specs
   const activeCustomSpecs = customSpecs
     .filter((s) => s.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  for (const spec of activeCustomSpecs) {
+    rows.push({
+      id: spec.id,
+      label: spec.label,
+      value: `${spec.value}${spec.unit ? ` ${spec.unit}` : ""}`,
+      isHighlighted: Boolean(spec.isHighlighted),
+      badgeText: spec.badgeText?.trim() || undefined,
+    });
+  }
+
   return (
-    <section className="mt-14 pt-10 border-t border-[#EAE3D8]">
-      <div className="max-w-2xl">
-        <span className="text-xs font-bold uppercase tracking-widest text-red-700">
+    <section className="max-w-[960px] mx-auto">
+      <div className="mb-8 text-center">
+        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#C82026]">
           ENGINEERING METRICS
         </span>
-        <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
+        <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#242424] sm:text-3xl">
           {title}
         </h2>
-        <p className="mt-2 text-sm text-stone-600 sm:text-base leading-relaxed">
-          {subtitle}
-        </p>
+        {subtitle && (
+          <p className="mt-1.5 text-sm text-[#77716B] leading-relaxed max-w-2xl mx-auto">
+            {subtitle}
+          </p>
+        )}
       </div>
 
-      <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Left 2 Cols: Specifications Sheet */}
-        <div className="lg:col-span-2 overflow-hidden rounded-2xl border border-[#EAE3D8] bg-white shadow-xs">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <tbody className="divide-y divide-stone-100">
-              {physicalRows.map((row, idx) => (
-                <tr
-                  key={row.label}
-                  className={idx % 2 === 0 ? "bg-[#FAF7F2]/50" : "bg-white"}
-                >
-                  <td className="w-1/2 px-5 py-3.5 font-bold text-stone-700">
-                    {row.label}
-                  </td>
-                  <td className="px-5 py-3.5 font-medium text-stone-900">
-                    {row.value}
-                  </td>
-                </tr>
-              ))}
-
-              {activeCustomSpecs.map((spec, idx) => (
-                <tr
-                  key={spec.id}
-                  className={
-                    (physicalRows.length + idx) % 2 === 0
-                      ? "bg-[#FAF7F2]/50"
-                      : "bg-white"
-                  }
-                >
-                  <td className="w-1/2 px-5 py-3.5 font-bold text-stone-700">
-                    {spec.label}
-                  </td>
-                  <td className="px-5 py-3.5 font-medium text-stone-900">
-                    {spec.value} {spec.unit ? spec.unit : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-[#E8E2D9] bg-[#FBF8F4] px-5 py-6 text-sm text-[#77716B]">
+          Detailed technical specifications for this model are being updated.
         </div>
-
-        {/* Right 1 Col: Dimensional Schematic Box */}
-        <div className="rounded-2xl border border-[#EAE3D8] bg-[#FAF7F2] p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
-              <Ruler size={16} />
-              <span>Cabinet Footprint</span>
+      ) : (
+        <div className="divide-y divide-[#E8E2D9] border-t border-b border-[#E8E2D9]">
+          {rows.map((row) => (
+            <div
+              key={row.id}
+              className="flex flex-col gap-1.5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+            >
+              <div className="text-sm font-semibold text-[#242424] sm:w-[35%] sm:shrink-0">
+                {row.label}
+              </div>
+              <div className="flex flex-1 flex-wrap items-center gap-2 sm:w-[65%] sm:justify-end sm:text-right">
+                {row.isHighlighted ? (
+                  <span className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-[#EAF6EF] px-2.5 py-1 text-sm font-medium text-[#14532D]">
+                    <span>{row.value}</span>
+                    {row.badgeText && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#15803D] px-2 py-0.5 text-[11px] font-semibold text-white">
+                        <Star size={10} className="fill-current" />
+                        <span>{row.badgeText}</span>
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-sm text-[#5E5854]">{row.value}</span>
+                    {row.badgeText && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF8F4] border border-[#E8E2D9] px-2 py-0.5 text-[11px] font-semibold text-[#242424]">
+                        {row.badgeText}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-
-            <p className="mt-2 text-xs text-stone-600 leading-relaxed">
-              Engineered with a streamlined vertical profile to integrate seamlessly beside contemporary Indian kitchen cabinetry and countertops.
-            </p>
-
-            <div className="mt-6 space-y-3">
-              {dimensions?.height && (
-                <div className="flex items-center justify-between border-b border-stone-200 pb-2 text-xs">
-                  <span className="text-stone-500">Height:</span>
-                  <span className="font-bold text-stone-900">
-                    {dimensions.height} cm
-                  </span>
-                </div>
-              )}
-              {dimensions?.width && (
-                <div className="flex items-center justify-between border-b border-stone-200 pb-2 text-xs">
-                  <span className="text-stone-500">Width:</span>
-                  <span className="font-bold text-stone-900">
-                    {dimensions.width} cm
-                  </span>
-                </div>
-              )}
-              {dimensions?.depth && (
-                <div className="flex items-center justify-between border-b border-stone-200 pb-2 text-xs">
-                  <span className="text-stone-500">Depth:</span>
-                  <span className="font-bold text-stone-900">
-                    {dimensions.depth} cm
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-6 pt-4 border-t border-stone-200">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-700 bg-stone-100/80 px-2.5 py-1 rounded-full border border-stone-200">
-              <Box size={13} className="text-red-700" /> Verified Manufacturing Dimensions
-            </span>
-          </div>
+          ))}
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -3,15 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   CheckCircle2,
   CreditCard,
-  Heart,
   Layers,
+  Lock,
+  MessageCircle,
   Minus,
   Monitor,
   Plus,
   Settings,
+  Share2,
   ShieldCheck,
+  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Truck,
@@ -20,12 +24,24 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PincodeChecker } from "@/components/product/pincode-checker";
+import { renderLucideIcon } from "@/components/admin/lucide-icon-picker";
+import type { ProductKeyFeature } from "@/types/product-studio";
 
 export type ProductHighlightItem = {
   id: string;
   title: string;
   desc: string;
   icon?: string;
+  isEnabled?: boolean;
+};
+
+export type BladeOption = {
+  id: string;
+  name: string;
+  bladeCount: number;
+  description?: string;
+  priceAdjustment: number;
+  isDefault?: boolean;
   isEnabled?: boolean;
 };
 
@@ -74,6 +90,15 @@ interface ProductBuyPanelProps {
   cartMessage?: string;
   badgeText?: string;
   highlights?: ProductHighlightItem[];
+  keyFeatures?: ProductKeyFeature[];
+  whatsappEnabled?: boolean;
+  whatsappNumber?: string;
+  whatsappMessage?: string;
+  amazonEnabled?: boolean;
+  amazonUrl?: string;
+  bladeOptions?: BladeOption[];
+  selectedBladeId?: string | null;
+  onSelectBlade?: (id: string) => void;
 }
 
 function formatINR(amount: number) {
@@ -97,6 +122,15 @@ export function ProductBuyPanel({
   cartMessage,
   badgeText,
   highlights = [],
+  keyFeatures = [],
+  whatsappEnabled = true,
+  whatsappNumber = "919316460477",
+  whatsappMessage,
+  amazonEnabled = false,
+  amazonUrl = "",
+  bladeOptions = [],
+  selectedBladeId,
+  onSelectBlade,
 }: ProductBuyPanelProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
 
@@ -104,7 +138,16 @@ export function ProductBuyPanel({
   const selectedVariant =
     activeVariants.find((v) => v.id === selectedVariantId) ?? null;
 
-  const currentPrice = selectedVariant?.price ?? product.price;
+  const activeBlades = bladeOptions.filter((b) => b.isEnabled !== false);
+  const selectedBlade =
+    activeBlades.find((b) => b.id === selectedBladeId) ??
+    activeBlades.find((b) => b.isDefault) ??
+    activeBlades[0] ??
+    null;
+
+  const currentPrice =
+    Number(selectedVariant?.price ?? product.price) +
+    Number(selectedBlade?.priceAdjustment ?? 0);
   const currentStock = selectedVariant
     ? selectedVariant.stock_quantity
     : product.stock_quantity;
@@ -200,6 +243,35 @@ export function ProductBuyPanel({
         </div>
       </div>
 
+      {/* Bespoke Personalisation Studio CTA (Immediately below Price & Badges) */}
+      {product.is_customisable && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#EAE3D8] pb-4">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#B18D60]">
+              <Sparkles size={12} className="text-[#B18D60] shrink-0" />
+              <span>BESPOKE PERSONALISATION</span>
+            </div>
+            <p className="mt-1 text-sm font-bold text-[#242424]">
+              Make it uniquely yours.
+            </p>
+            <p className="mt-0.5 text-xs text-[#5E5854]">
+              Premium finishes, personalised sieve options and custom family engraving.
+            </p>
+          </div>
+
+          <Link
+            href={`/products/${product.slug}/customize?variant=${
+              selectedVariant?.id ?? ""
+            }&quantity=${quantity}`}
+            style={{ color: "#FFFFFF" }}
+            className="group shrink-0 inline-flex w-full sm:w-auto min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#C82026] px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#A6191E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C82026]"
+          >
+            <span className="text-white">Open Personalisation Studio</span>
+            <ArrowRight size={15} className="text-white transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+      )}
+
       {/* Product Highlights (Admin-configured) */}
       {highlights.filter((h) => h.isEnabled !== false && h.title?.trim()).length > 0 && (
         <div className="space-y-2.5 border-t border-[#EAE3D8] pt-3.5">
@@ -267,42 +339,91 @@ export function ProductBuyPanel({
         </div>
       )}
 
-      {/* Personalise This Product Studio Card (Preserved Contract) */}
-      {product.is_customisable && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 shadow-xs">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <Sparkles size={18} className="shrink-0 text-amber-700 mt-0.5" />
-              <div>
-                <strong className="block text-xs font-bold text-amber-950 uppercase tracking-wide">
-                  Bespoke Personalisation Studio Available
-                </strong>
-                <p className="mt-1 text-xs text-amber-800 leading-relaxed">
-                  Customize handcrafted timber front veneer, specialized stone-grinding sieve assortment, and bespoke family laser name engraving.
-                </p>
-              </div>
-            </div>
 
-            <Link
-              href={`/products/${product.slug}/customize?variant=${
-                selectedVariant?.id ?? ""
-              }&quantity=${quantity}`}
-              className="shrink-0 rounded-xl bg-amber-800 hover:bg-amber-900 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition"
-            >
-              Open Studio →
-            </Link>
+
+      {/* Blade Configuration Selector (when configured) */}
+      {activeBlades.length > 0 && (
+        <div className="space-y-2">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#242424]">
+            SELECT BLADE CONFIGURATION
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {activeBlades.map((blade) => {
+              const isSelected = selectedBlade?.id === blade.id;
+              return (
+                <button
+                  key={blade.id}
+                  type="button"
+                  onClick={() => onSelectBlade?.(blade.id)}
+                  aria-pressed={isSelected}
+                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                    isSelected
+                      ? "border-[#C82026] bg-[#FFF8F7] ring-1 ring-[#C82026]"
+                      : "border-[#E5DDD0] bg-white hover:border-[#C82026]/50"
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#242424]">{blade.name}</span>
+                    <span className="text-xs font-bold text-[#C82026] tabular-nums">
+                      {blade.priceAdjustment > 0
+                        ? `+ ${formatINR(blade.priceAdjustment)}`
+                        : "Included"}
+                    </span>
+                  </div>
+                  {blade.description && (
+                    <span className="mt-1 text-[11px] text-[#5E5854]">
+                      {blade.description}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
+
+      {/* Key Features (immediately after Blade Configuration) */}
+      {(() => {
+        const activeKeyFeatures = keyFeatures
+          .filter((f) => f.isEnabled && f.title.trim())
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        if (activeKeyFeatures.length === 0) return null;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 pt-1">
+            {activeKeyFeatures.map((feature) => (
+              <div
+                key={feature.id}
+                className="flex items-start gap-2.5 border-b border-[#E8E2D9]/70 pb-2.5"
+              >
+                {feature.iconName && (
+                  <span className="mt-0.5 shrink-0 text-[#C82026]">
+                    {renderLucideIcon(feature.iconName, 16)}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[#242424] leading-snug">
+                    {feature.title}
+                  </div>
+                  {feature.description && (
+                    <div className="text-[11px] text-[#77716B] leading-snug mt-0.5">
+                      {feature.description}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Pincode Delivery & Service Checker */}
       <PincodeChecker />
 
       {/* Quantity & Actions Row */}
       <div className="space-y-3 pt-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full min-w-0">
           {/* Stepper */}
-          <div className="flex items-center rounded-xl border border-[#EAE3D8] bg-white p-1 shadow-2xs">
+          <div className="flex items-center justify-between sm:justify-start rounded-xl border border-[#EAE3D8] bg-white p-1 shadow-2xs shrink-0">
             <button
               type="button"
               disabled={quantity <= 1}
@@ -337,20 +458,6 @@ export function ProductBuyPanel({
             <ShoppingCart size={17} />
             {isAdding ? "Adding to Cart…" : "Add to Cart"}
           </button>
-
-          {/* Wishlist Button */}
-          <button
-            type="button"
-            onClick={() => setIsWishlisted(!isWishlisted)}
-            className={`flex h-12 w-12 items-center justify-center rounded-xl border transition ${
-              isWishlisted
-                ? "border-red-600 bg-red-50 text-red-600"
-                : "border-[#EAE3D8] bg-white text-stone-500 hover:text-stone-900 hover:border-stone-400"
-            }`}
-            title={isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"}
-          >
-            <Heart size={18} className={isWishlisted ? "fill-red-600" : ""} />
-          </button>
         </div>
 
         {/* Buy Now Button */}
@@ -363,6 +470,57 @@ export function ProductBuyPanel({
           <Zap size={16} />
           Buy Now (Direct Checkout)
         </button>
+
+        {/* Ask on WhatsApp */}
+        {whatsappEnabled && whatsappNumber.replace(/\D/g, "").length >= 10 && (
+          <a
+            href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(
+              whatsappMessage?.trim() ||
+                `Hi CALVIN AATAMAKER, I am interested in ${product.name}.\n\nProduct: ${product.name}\nPrice: ${formatINR(Number(currentPrice))}\nProduct Link: ${typeof window !== "undefined" ? window.location.href : `https://www.calvinhome.in/products/${product.slug}`}`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-3 text-sm font-bold text-emerald-700 transition hover:bg-[#25D366] hover:border-[#25D366] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
+          >
+            <MessageCircle size={17} />
+            <span>Ask on WhatsApp</span>
+          </a>
+        )}
+
+        {/* Available at Amazon */}
+        {amazonEnabled && /^https:\/\/(www\.)?amazon\.[a-z.]+\//i.test(amazonUrl.trim()) && (
+          <a
+            href={amazonUrl.trim()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-full border border-[#E69A28] bg-[#FFB84D] px-5 py-3 text-sm font-bold text-[#232F3E] shadow-xs transition hover:bg-[#FF9900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9900]"
+          >
+            <ShoppingBag size={16} />
+            <span>Available at Amazon</span>
+          </a>
+        )}
+
+        {/* Share with Family (Direct WhatsApp Share) */}
+        <div className="flex items-center justify-end pt-1">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `Have a look at this CALVIN AATAMAKER product:\n\n${product.name}${
+                selectedBlade ? ` (${selectedBlade.name})` : ""
+              }\n\nPrice: ${formatINR(Number(currentPrice))}\n\n${
+                typeof window !== "undefined"
+                  ? window.location.href
+                  : `https://www.calvinhome.in/products/${product.slug}`
+              }`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Share with Family on WhatsApp"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            <Share2 size={14} />
+            <span>Share with Family</span>
+          </a>
+        </div>
 
         {/* Cart Toast Message */}
         {cartMessage && (

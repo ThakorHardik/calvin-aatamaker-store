@@ -24,11 +24,8 @@ import { loadProductStudioConfig } from "@/lib/product-studio-client";
 // Modular Product Sections
 import { ProductGallery } from "@/components/product/product-gallery";
 import { ProductBuyPanel } from "@/components/product/product-buy-panel";
-import { ProductEngineeringHighlights } from "@/components/product/product-engineering-highlights";
-import { ProductGrainCapabilities } from "@/components/product/product-grain-capabilities";
-import { ProductIncludedAccessories } from "@/components/product/product-included-accessories";
-import { ProductSpecificationsTable } from "@/components/product/product-specifications-table";
-import { ProductConfidenceFaq } from "@/components/product/product-confidence-faq";
+import { ProductDetailTabs } from "@/components/product/product-detail-tabs";
+import { RelatedProductsSection } from "@/components/product/related-products-section";
 import { MobileStickyPurchaseBar } from "@/components/product/mobile-sticky-purchase-bar";
 
 type ProductImage = {
@@ -91,6 +88,7 @@ export default function ProductDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [selectedBladeId, setSelectedBladeId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const [cartMessage, setCartMessage] = useState<string>("");
@@ -366,14 +364,14 @@ export default function ProductDetailPage() {
 
         {/* ZONE 1: PRIMARY APPLIANCE SHOWCASE & BUY PANEL */}
         {effectiveConfig.sections.hero.isEnabled && (
-          <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-14">
-            {/* Left: Interactive Image Gallery */}
-            <div className="lg:col-span-7">
+          <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Left: Sticky Interactive Image Gallery */}
+            <div className="min-w-0 w-full lg:col-span-6 lg:sticky lg:top-28 lg:self-start">
               <ProductGallery images={images} productName={product.name} />
             </div>
 
-            {/* Right: Sticky Buy Box & Purchasing Panel */}
-            <div id="main-buy-panel" className="lg:col-span-5 lg:sticky lg:top-8">
+            {/* Right: Scrollable Purchasing & Product Information Panel */}
+            <div id="main-buy-panel" className="min-w-0 w-full lg:col-span-6">
               <ProductBuyPanel
                 product={product}
                 variants={product.product_variants}
@@ -386,68 +384,36 @@ export default function ProductDetailPage() {
                 isAdding={adding}
                 cartMessage={cartMessage}
                 badgeText={effectiveConfig.badgeText}
+                keyFeatures={effectiveConfig.keyFeatures ?? []}
+                whatsappEnabled={effectiveConfig.externalContact?.whatsappEnabled}
+                whatsappNumber={effectiveConfig.externalContact?.whatsappNumber}
+                whatsappMessage={effectiveConfig.externalContact?.whatsappMessage}
+                amazonEnabled={effectiveConfig.externalContact?.amazonEnabled}
+                amazonUrl={effectiveConfig.externalContact?.amazonUrl}
+                bladeOptions={
+                  effectiveConfig.bladeConfig?.enabled
+                    ? effectiveConfig.bladeConfig.options
+                    : []
+                }
+                selectedBladeId={selectedBladeId}
+                onSelectBlade={(id) => setSelectedBladeId(id)}
               />
             </div>
           </div>
         )}
 
-        {/* ZONE 2: TECHNICAL ANATOMY & ENGINEERING HIGHLIGHTS */}
-        {effectiveConfig.sections.highlights.isEnabled && (
-          <ProductEngineeringHighlights
-            title={effectiveConfig.sections.highlights.title}
-            subtitle={effectiveConfig.sections.highlights.subtitle}
-            highlights={effectiveConfig.highlights}
-          />
-        )}
+        {/* ORGANISED PRODUCT INFORMATION TABS */}
+        <ProductDetailTabs
+          product={product}
+          selectedVariantSku={selectedVariant?.sku}
+          config={effectiveConfig}
+        />
 
-        {/* ZONE 3: GRAIN AND SPICE MILLING CAPABILITIES */}
-        {effectiveConfig.sections.capabilities.isEnabled && (
-          <ProductGrainCapabilities
-            title={effectiveConfig.sections.capabilities.title}
-            subtitle={effectiveConfig.sections.capabilities.subtitle}
-            capabilities={effectiveConfig.capabilities}
-          />
-        )}
-
-        {/* ZONE 4: WHAT'S INCLUDED IN THE BOX ACCESORIES */}
-        {effectiveConfig.sections.accessories.isEnabled && (
-          <ProductIncludedAccessories
-            title={effectiveConfig.sections.accessories.title}
-            subtitle={effectiveConfig.sections.accessories.subtitle}
-            accessories={effectiveConfig.accessories}
-          />
-        )}
-
-        {/* ZONE 5: AUTHORITATIVE TECHNICAL SPECIFICATIONS TABLE */}
-        {effectiveConfig.sections.specifications.isEnabled && (
-          <ProductSpecificationsTable
-            title={effectiveConfig.sections.specifications.title}
-            subtitle={effectiveConfig.sections.specifications.subtitle}
-            dimensions={product.dimensions_cm}
-            weightKg={product.weight_kg}
-            sku={selectedVariant?.sku ?? product.sku}
-            customSpecs={effectiveConfig.customSpecs}
-          />
-        )}
-
-        {/* ZONE 6: CONFIDENCE, WARRANTIES & PRODUCT FAQS */}
-        {(effectiveConfig.sections.confidence.isEnabled ||
-          effectiveConfig.sections.faqs.isEnabled) && (
-          <ProductConfidenceFaq
-            confidenceItems={
-              effectiveConfig.sections.confidence.isEnabled
-                ? effectiveConfig.confidence
-                : []
-            }
-            faqs={
-              effectiveConfig.sections.faqs.isEnabled
-                ? effectiveConfig.faqs
-                : []
-            }
-            warrantyNotice={effectiveConfig.warrantyNotice}
-            shippingNotice={effectiveConfig.shippingNotice}
-          />
-        )}
+        {/* YOU MAY ALSO LIKE */}
+        <RelatedProductsSection
+          currentProductId={product.id}
+          categoryId={product.category_id}
+        />
       </div>
 
       {/* MOBILE STICKY PURCHASE ACTION BAR */}

@@ -1,6 +1,11 @@
 "use client";
 
 import { ImageFieldWithUpload } from "@/components/admin/hero-studio-utils";
+import {
+  WarrantyCoverageEditor,
+  getNormalizedWarrantyCoverage,
+} from "@/components/admin/warranty-coverage-editor";
+import { KeyFeaturesEditor } from "@/components/admin/key-features-editor";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -71,12 +76,16 @@ interface ProductPageStudioDialogProps {
 
 type StudioTab =
   | "sections"
+  | "keyFeatures"
+  | "description"
   | "highlights"
   | "capabilities"
   | "accessories"
   | "specifications"
   | "confidence"
   | "faqs"
+  | "external"
+  | "options"
   | "preview";
 
 export function ProductPageStudioDialog({
@@ -444,12 +453,14 @@ export function ProductPageStudioDialog({
 
             {[
               { id: "sections", label: "Sections & Layout", icon: Layers },
-              { id: "highlights", label: "Engineering Cards", icon: Sparkles },
-              { id: "capabilities", label: "Milling Capabilities", icon: Wheat },
+              { id: "keyFeatures", label: "Product Key Features", icon: Sparkles },
+              { id: "description", label: "Description", icon: Info },
               { id: "accessories", label: "Included in Box", icon: Package },
-              { id: "specifications", label: "Technical Specs", icon: Grid },
-              { id: "confidence", label: "Trust & Warranty", icon: ShieldCheck },
+              { id: "specifications", label: "Technical Specifications", icon: Grid },
+              { id: "confidence", label: "Warranty & Service", icon: ShieldCheck },
               { id: "faqs", label: "Product FAQs", icon: Info },
+              { id: "external", label: "External Shopping & Contact", icon: ExternalLink },
+              { id: "options", label: "Product Options", icon: Sliders },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -509,40 +520,73 @@ export function ProductPageStudioDialog({
                     </div>
 
                     <div className="space-y-3">
-                      {Object.entries(config.sections).map(([key, sec]) => (
+                      {[
+                        {
+                          key: "hero",
+                          name: "1. Description",
+                          explanation: "Product introduction, Engineering & Design, and Milling Capabilities.",
+                          isEnabled: config.sections.hero?.isEnabled ?? true,
+                          toggle: (val: boolean) => updateSection("hero", { isEnabled: val }),
+                        },
+                        {
+                          key: "specifications",
+                          name: "2. Technical Specifications",
+                          explanation: "Dimensions, motor, chamber, cutter, and Admin-highlighted specs.",
+                          isEnabled: config.sections.specifications.isEnabled,
+                          toggle: (val: boolean) => updateSection("specifications", { isEnabled: val }),
+                        },
+                        {
+                          key: "accessories",
+                          name: "3. Included in Box",
+                          explanation: "Standard accessories and items included with the machine.",
+                          isEnabled: config.sections.accessories.isEnabled,
+                          toggle: (val: boolean) => updateSection("accessories", { isEnabled: val }),
+                        },
+                        {
+                          key: "confidence",
+                          name: "4. Warranty & Service",
+                          explanation: "What's Covered, What's Not Covered, and Please Note service policies.",
+                          isEnabled: config.sections.confidence.isEnabled,
+                          toggle: (val: boolean) => updateSection("confidence", { isEnabled: val }),
+                        },
+                        {
+                          key: "faqs",
+                          name: "5. Product FAQs",
+                          explanation: "Frequently asked questions and answers for this model.",
+                          isEnabled: config.sections.faqs.isEnabled,
+                          toggle: (val: boolean) => updateSection("faqs", { isEnabled: val }),
+                        },
+                        {
+                          key: "reviews",
+                          name: "6. Customer Reviews",
+                          explanation: "Verified customer ratings and reviews.",
+                          isEnabled: true,
+                          toggle: null,
+                        },
+                      ].map((sec) => (
                         <div
-                          key={key}
+                          key={sec.key}
                           className="flex items-center justify-between p-4 rounded-2xl border border-stone-200 bg-[#FAF7F2] hover:border-stone-300 transition"
                         >
-                          <div className="flex items-center gap-4">
-                            <span className="flex items-center justify-center h-7 w-7 rounded-lg bg-stone-200/70 text-xs font-bold text-stone-700">
-                              {sec.sortOrder}
-                            </span>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-sm text-stone-900">{sec.title}</span>
-                                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-stone-200 text-stone-600">
-                                  #{key}
-                                </span>
-                              </div>
-                              <p className="text-xs text-stone-500 mt-0.5">{sec.subtitle}</p>
-                            </div>
+                          <div>
+                            <div className="font-bold text-sm text-stone-900">{sec.name}</div>
+                            <p className="text-xs text-stone-500 mt-0.5">{sec.explanation}</p>
                           </div>
 
                           <div className="flex items-center gap-3">
-                            <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-stone-700">
-                              <input
-                                type="checkbox"
-                                checked={sec.isEnabled}
-                                onChange={(e) =>
-                                  updateSection(key as keyof ProductStudioConfig["sections"], {
-                                    isEnabled: e.target.checked,
-                                  })
-                                }
-                                className="h-4 w-4 rounded border-stone-300 text-red-700 focus:ring-red-600"
-                              />
-                              {sec.isEnabled ? "Visible" : "Hidden"}
-                            </label>
+                            {sec.toggle ? (
+                              <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-stone-700">
+                                <input
+                                  type="checkbox"
+                                  checked={sec.isEnabled}
+                                  onChange={(e) => sec.toggle!(e.target.checked)}
+                                  className="h-4 w-4 rounded border-stone-300 text-red-700 focus:ring-red-600"
+                                />
+                                {sec.isEnabled ? "Show on Product Page" : "Hidden"}
+                              </label>
+                            ) : (
+                              <span className="text-xs font-medium text-stone-500">Always Available</span>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -567,6 +611,137 @@ export function ProductPageStudioDialog({
                           Displays above the product title in subtle crimson lettering.
                         </p>
                       </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB: KEY FEATURES */}
+                {activeTab === "keyFeatures" && (
+                  <KeyFeaturesEditor
+                    features={config.keyFeatures ?? []}
+                    onChange={(nextFeatures) =>
+                      setConfig({ ...config, keyFeatures: nextFeatures })
+                    }
+                  />
+                )}
+
+                {/* TAB: DESCRIPTION (Product Description + Engineering & Design + Milling Capabilities) */}
+                {activeTab === "description" && (
+                  <div className="space-y-6 max-w-4xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-stone-900">
+                          Description &amp; Editorial Content
+                        </h4>
+                        <p className="text-xs text-stone-500 mt-1">
+                          Manage the Product Description, Engineering &amp; Design, and Milling Capabilities subsections shown in the Description tab.
+                        </p>
+                      </div>
+                      {product.slug === "nature-luxe-b887da" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfig({
+                              ...config,
+                              descriptionContent: {
+                                title: "Nature Luxe Aatamaker — Elegance Meets Everyday Freshness",
+                                introduction:
+                                  "Make your kitchen feel more personal with the Nature Luxe Aatamaker. Featuring distinctive floral-inspired styling, it brings together the beauty of thoughtful design and the convenience of home flour milling.",
+                                isDraft: true,
+                                subsections: [
+                                  {
+                                    id: "nl-1",
+                                    heading: "Freshness for Your Everyday Kitchen",
+                                    body: "Enjoy the flexibility of grinding your preferred grains at home and preparing fresh flour for your family's everyday meals.",
+                                    isEnabled: true,
+                                    sortOrder: 1,
+                                  },
+                                  {
+                                    id: "nl-2",
+                                    heading: "Designed to Feel Personal",
+                                    body: "Nature Luxe brings an expressive design to your kitchen. Explore the personalisation options available for this model and create an Aatamaker that reflects your style.",
+                                    isEnabled: true,
+                                    sortOrder: 2,
+                                  },
+                                  {
+                                    id: "nl-3",
+                                    heading: "A Beautiful Fit for Your Home",
+                                    body: "More than an everyday kitchen appliance, Nature Luxe is designed to combine functionality with a distinctive visual presence.",
+                                    isEnabled: true,
+                                    sortOrder: 3,
+                                  },
+                                ],
+                              },
+                            })
+                          }
+                          className="rounded-xl border border-[#C82026]/30 bg-[#FFF8F7] px-3 py-1.5 text-xs font-semibold text-[#C82026] hover:bg-[#C82026]/10 transition"
+                        >
+                          Load Nature Luxe Draft
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl border border-stone-200 bg-[#FAF7F2] p-4 space-y-3">
+                      <div className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                        PRODUCT DESCRIPTION
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                          Headline
+                        </label>
+                        <input
+                          type="text"
+                          value={config.descriptionContent?.title ?? ""}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              descriptionContent: {
+                                ...config.descriptionContent,
+                                title: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="e.g. A thoughtful addition to your everyday kitchen."
+                          className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                          Introduction
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={config.descriptionContent?.introduction ?? ""}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              descriptionContent: {
+                                ...config.descriptionContent,
+                                introduction: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="Product introduction..."
+                          className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("highlights")}
+                        className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 hover:border-stone-300"
+                      >
+                        Manage Engineering &amp; Design ({config.highlights.length}) →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("capabilities")}
+                        className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 hover:border-stone-300"
+                      >
+                        Manage Milling Capabilities ({config.capabilities.length}) →
+                      </button>
                     </div>
                   </div>
                 )}
@@ -852,101 +1027,202 @@ export function ProductPageStudioDialog({
                 {/* TAB 5: TECHNICAL SPECS */}
                 {activeTab === "specifications" && (
                   <div className="space-y-6 max-w-4xl">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h4 className="text-sm font-bold text-stone-900">Technical Specifications Sheet</h4>
+                        <h4 className="text-sm font-bold text-stone-900">Technical Specifications Manager</h4>
                         <p className="text-xs text-stone-500 mt-1">
-                          Physical dimensions ({product.dimensions_cm?.height ?? 88}×{product.dimensions_cm?.width ?? 48}×{product.dimensions_cm?.depth ?? 34} cm), electrical ratings, and milling capacity.
+                          Physical dimensions ({product.dimensions_cm?.height ?? 88}×{product.dimensions_cm?.width ?? 48}×{product.dimensions_cm?.depth ?? 34} cm) are included automatically. Add, reorder, or highlight specifications below.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={addSpec}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-black transition"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-black transition"
                       >
                         <Plus size={14} />
-                        Add Spec Field
+                        + Add Specification
                       </button>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {config.customSpecs.map((spec, idx) => (
                         <div
                           key={spec.id}
-                          className="flex items-center gap-3 p-3 rounded-xl border border-stone-200 bg-[#FAF7F2]"
+                          className={`p-3.5 rounded-xl border transition ${
+                            spec.isActive
+                              ? "border-stone-200 bg-[#FAF7F2]"
+                              : "border-stone-200/70 bg-stone-50 opacity-70"
+                          }`}
                         >
-                          <input
-                            type="text"
-                            value={spec.label}
-                            onChange={(e) => updateSpec(idx, { label: e.target.value })}
-                            className="w-1/3 text-xs font-bold bg-white border border-stone-200 rounded px-2.5 py-1 text-stone-900"
-                            placeholder="Specification Label"
-                          />
-                          <input
-                            type="text"
-                            value={spec.value}
-                            onChange={(e) => updateSpec(idx, { value: e.target.value })}
-                            className="flex-1 text-xs bg-white border border-stone-200 rounded px-2.5 py-1 text-stone-800"
-                            placeholder="Verified Value"
-                          />
-                          <input
-                            type="text"
-                            value={spec.unit ?? ""}
-                            onChange={(e) => updateSpec(idx, { unit: e.target.value })}
-                            className="w-16 text-xs bg-white border border-stone-200 rounded px-2 py-1 text-stone-600 text-center"
-                            placeholder="Unit"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => deleteSpec(idx)}
-                            className="p-1 text-red-500 hover:text-red-700"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => {
+                                  if (idx === 0) return;
+                                  const next = [...config.customSpecs];
+                                  [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                  setConfig({
+                                    ...config,
+                                    customSpecs: next.map((s, i) => ({ ...s, sortOrder: i + 1 })),
+                                  });
+                                }}
+                                className="p-1 rounded border border-stone-200 bg-white text-stone-600 hover:text-stone-900 disabled:opacity-30"
+                                title="Move Up"
+                              >
+                                <ArrowUp size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === config.customSpecs.length - 1}
+                                onClick={() => {
+                                  if (idx === config.customSpecs.length - 1) return;
+                                  const next = [...config.customSpecs];
+                                  [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                  setConfig({
+                                    ...config,
+                                    customSpecs: next.map((s, i) => ({ ...s, sortOrder: i + 1 })),
+                                  });
+                                }}
+                                className="p-1 rounded border border-stone-200 bg-white text-stone-600 hover:text-stone-900 disabled:opacity-30"
+                                title="Move Down"
+                              >
+                                <ArrowDown size={12} />
+                              </button>
+                            </div>
+
+                            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={spec.isActive}
+                                onChange={(e) => updateSpec(idx, { isActive: e.target.checked })}
+                                className="rounded border-stone-300 text-[#C82026] focus:ring-[#C82026]"
+                              />
+                              <span>Enabled</span>
+                            </label>
+
+                            <div className="ml-auto flex items-center gap-2">
+                              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(spec.isHighlighted)}
+                                  onChange={(e) => updateSpec(idx, { isHighlighted: e.target.checked })}
+                                  className="rounded border-stone-300 text-emerald-700 focus:ring-emerald-700"
+                                />
+                                <span>Display Highlight Badge</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => deleteSpec(idx)}
+                                className="p-1.5 rounded text-red-500 hover:bg-red-50 hover:text-red-700"
+                                title="Delete Specification"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                            <div className="sm:col-span-4">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                                Specification Name
+                              </label>
+                              <input
+                                type="text"
+                                value={spec.label}
+                                onChange={(e) => updateSpec(idx, { label: e.target.value })}
+                                className="w-full text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-900"
+                                placeholder="e.g. Motor"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                                Specification Value
+                              </label>
+                              <input
+                                type="text"
+                                value={spec.value}
+                                onChange={(e) => updateSpec(idx, { value: e.target.value })}
+                                className="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-800"
+                                placeholder="e.g. 1 HP, 2880 RPM, 100% copper winding"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                                Badge Text
+                              </label>
+                              <input
+                                type="text"
+                                value={spec.badgeText ?? ""}
+                                onChange={(e) => updateSpec(idx, { badgeText: e.target.value })}
+                                className="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-800"
+                                placeholder="e.g. Premium Motor"
+                              />
+                            </div>
+                          </div>
                         </div>
                       ))}
+                    </div>
+
+                    {/* Live Preview */}
+                    <div className="rounded-xl border border-[#E8E2D9] bg-white p-4">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-3">
+                        Customer Tab Preview
+                      </div>
+                      <div className="divide-y divide-[#E8E2D9] border-t border-b border-[#E8E2D9]">
+                        {config.customSpecs
+                          .filter((s) => s.isActive)
+                          .map((spec) => (
+                            <div
+                              key={spec.id}
+                              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 py-2.5 text-xs"
+                            >
+                              <span className="font-semibold text-[#242424] sm:w-[34%]">{spec.label || "Untitled"}</span>
+                              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                                {spec.isHighlighted ? (
+                                  <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-[#EAF6EF] px-2 py-0.5 font-medium text-[#14532D]">
+                                    <span>{spec.value}</span>
+                                    {spec.badgeText && (
+                                      <span className="rounded-full bg-[#15803D] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                        {spec.badgeText}
+                                      </span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="text-[#5E5854]">{spec.value}</span>
+                                    {spec.badgeText && (
+                                      <span className="rounded-full border border-[#E8E2D9] bg-[#FBF8F4] px-2 py-0.5 text-[10px] font-semibold text-[#242424]">
+                                        {spec.badgeText}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                      </div>
                     </div>
                   </div>
                 )}
 
                 {/* TAB 6: CONFIDENCE & WARRANTY */}
                 {activeTab === "confidence" && (
-                  <div className="space-y-6 max-w-4xl">
-                    <div>
-                      <h4 className="text-sm font-bold text-stone-900">Warranty, Shipping &amp; Trust Assurances</h4>
-                      <p className="text-xs text-stone-500 mt-1">
-                        Configure verified manufacturer warranty coverage, safe delivery terms, and customer assurances.
-                      </p>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-bold text-stone-800 mb-1">
-                          Official Warranty Notice
-                        </label>
-                        <input
-                          type="text"
-                          value={config.warrantyNotice}
-                          onChange={(e) => setConfig({ ...config, warrantyNotice: e.target.value })}
-                          className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-900 focus:border-red-600 focus:outline-hidden"
-                          placeholder="e.g. 1 Year Official Comprehensive Domestic Warranty across India."
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-stone-800 mb-1">
-                          Freight &amp; Delivery Notice
-                        </label>
-                        <input
-                          type="text"
-                          value={config.shippingNotice}
-                          onChange={(e) => setConfig({ ...config, shippingNotice: e.target.value })}
-                          className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-900 focus:border-red-600 focus:outline-hidden"
-                          placeholder="e.g. Free doorstep delivery across India. Carefully packed in reinforced multi-layer carton."
-                        />
-                      </div>
-                    </div>
-                  </div>
+                  <WarrantyCoverageEditor
+                    value={getNormalizedWarrantyCoverage(config.warrantyCoverage)}
+                    warrantyNotice={config.warrantyNotice}
+                    shippingNotice={config.shippingNotice}
+                    onChange={(nextCoverage) =>
+                      setConfig({ ...config, warrantyCoverage: nextCoverage })
+                    }
+                    onWarrantyNoticeChange={(val) =>
+                      setConfig({ ...config, warrantyNotice: val })
+                    }
+                    onShippingNoticeChange={(val) =>
+                      setConfig({ ...config, shippingNotice: val })
+                    }
+                  />
                 )}
 
                 {/* TAB 7: FAQS */}
@@ -1002,6 +1278,396 @@ export function ProductPageStudioDialog({
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {/* TAB 8: EXTERNAL SHOPPING & CONTACT */}
+                {activeTab === "external" && (
+                  <div className="space-y-6">
+                    <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-stone-900">
+                            WHATSAPP CONTACT
+                          </h4>
+                          <p className="text-[11px] text-stone-500">
+                            Configure the Ask on WhatsApp button for this product.
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={config.externalContact?.whatsappEnabled !== false}
+                          onChange={(e) =>
+                            setConfig((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    externalContact: {
+                                      whatsappEnabled: e.target.checked,
+                                      whatsappNumber: prev.externalContact?.whatsappNumber ?? "919316460477",
+                                      whatsappMessage: prev.externalContact?.whatsappMessage ?? "",
+                                      amazonEnabled: prev.externalContact?.amazonEnabled ?? false,
+                                      amazonUrl: prev.externalContact?.amazonUrl ?? "",
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                          className="h-4 w-4 accent-red-700"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-stone-700 mb-1">
+                          WhatsApp Number (with country code, e.g. +919316460477)
+                        </label>
+                        <input
+                          type="text"
+                          value={config.externalContact?.whatsappNumber ?? "919316460477"}
+                          onChange={(e) =>
+                            setConfig((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    externalContact: {
+                                      whatsappEnabled: prev.externalContact?.whatsappEnabled !== false,
+                                      whatsappNumber: e.target.value,
+                                      whatsappMessage: prev.externalContact?.whatsappMessage ?? "",
+                                      amazonEnabled: prev.externalContact?.amazonEnabled ?? false,
+                                      amazonUrl: prev.externalContact?.amazonUrl ?? "",
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-stone-700 mb-1">
+                          Pre-filled Message (Optional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          placeholder="Leave empty to use the default product inquiry message."
+                          value={config.externalContact?.whatsappMessage ?? ""}
+                          onChange={(e) =>
+                            setConfig((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    externalContact: {
+                                      whatsappEnabled: prev.externalContact?.whatsappEnabled !== false,
+                                      whatsappNumber: prev.externalContact?.whatsappNumber ?? "919316460477",
+                                      whatsappMessage: e.target.value,
+                                      amazonEnabled: prev.externalContact?.amazonEnabled ?? false,
+                                      amazonUrl: prev.externalContact?.amazonUrl ?? "",
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-stone-900">
+                            AMAZON AVAILABILITY
+                          </h4>
+                          <p className="text-[11px] text-stone-500">
+                            Show Available at Amazon only when enabled with a valid HTTPS Amazon URL.
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(config.externalContact?.amazonEnabled)}
+                          onChange={(e) =>
+                            setConfig((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    externalContact: {
+                                      whatsappEnabled: prev.externalContact?.whatsappEnabled !== false,
+                                      whatsappNumber: prev.externalContact?.whatsappNumber ?? "919316460477",
+                                      whatsappMessage: prev.externalContact?.whatsappMessage ?? "",
+                                      amazonEnabled: e.target.checked,
+                                      amazonUrl: prev.externalContact?.amazonUrl ?? "",
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                          className="h-4 w-4 accent-red-700"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-stone-700 mb-1">
+                          Amazon Product URL
+                        </label>
+                        <input
+                          type="url"
+                          placeholder="https://www.amazon.in/dp/..."
+                          value={config.externalContact?.amazonUrl ?? ""}
+                          onChange={(e) =>
+                            setConfig((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    externalContact: {
+                                      whatsappEnabled: prev.externalContact?.whatsappEnabled !== false,
+                                      whatsappNumber: prev.externalContact?.whatsappNumber ?? "919316460477",
+                                      whatsappMessage: prev.externalContact?.whatsappMessage ?? "",
+                                      amazonEnabled: prev.externalContact?.amazonEnabled ?? false,
+                                      amazonUrl: e.target.value,
+                                    },
+                                  }
+                                : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 9: PRODUCT OPTIONS (BLADE CONFIGURATION) */}
+                {activeTab === "options" && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-stone-900">
+                          BLADE CONFIGURATION
+                        </h4>
+                        <p className="text-[11px] text-stone-600">
+                          Allow customers to choose the blade configuration for this product.
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-stone-500">
+                          When enabled, customers can select their preferred blade configuration on the product page.
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(config.bladeConfig?.enabled)}
+                          onChange={(e) =>
+                            setConfig((prev) => {
+                              if (!prev) return prev;
+                              const existingOpts = prev.bladeConfig?.options?.length
+                                ? prev.bladeConfig.options
+                                : [
+                                    { id: "blade-4", name: "4 Blade", bladeCount: 4, description: "Standard blade configuration", priceAdjustment: 0, isDefault: true, isEnabled: true },
+                                    { id: "blade-6", name: "6 Blade", bladeCount: 6, description: "Six-blade configuration", priceAdjustment: 0, isDefault: false, isEnabled: true },
+                                  ];
+                              return {
+                                ...prev,
+                                bladeConfig: { enabled: e.target.checked, options: existingOpts },
+                              };
+                            })
+                          }
+                          className="h-4 w-4 accent-red-700"
+                        />
+                        <span>Enable Blade Selection</span>
+                      </label>
+                    </div>
+
+                    {config.bladeConfig?.enabled && (() => {
+                      const opts = config.bladeConfig.options || [];
+                      const defaultOpt = opts.find((o) => o.isDefault && o.isEnabled !== false) || opts[0];
+                      const basePrice = Number(product.price) || 0;
+                      const adjPrice = Number(defaultOpt?.priceAdjustment) || 0;
+                      const finalPrice = basePrice + adjPrice;
+
+                      return (
+                        <div className="space-y-4">
+                          {/* Live Price Preview */}
+                          <div className="rounded-xl border border-stone-200 bg-white p-3.5 text-xs space-y-1">
+                            <div className="font-bold uppercase tracking-wider text-[10px] text-red-700">
+                              Live Price Preview ({defaultOpt?.name || "Default"})
+                            </div>
+                            <div className="flex flex-wrap gap-4 text-stone-700">
+                              <span>Base Product Price: <strong>₹{basePrice.toLocaleString("en-IN")}</strong></span>
+                              <span>Additional Price: <strong>₹{adjPrice.toLocaleString("en-IN")}</strong></span>
+                              <span>Final Customer Price: <strong className="text-stone-900">₹{finalPrice.toLocaleString("en-IN")}</strong></span>
+                            </div>
+                          </div>
+
+                          <div className="space-y-3">
+                            {opts.map((opt, idx) => (
+                              <div key={opt.id} className="rounded-xl border border-stone-200 bg-white p-3.5 space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase text-stone-700 mb-1">
+                                      Option Name
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={opt.name}
+                                      placeholder="e.g. 4 Blade"
+                                      onChange={(e) => {
+                                        const next = [...opts];
+                                        next[idx] = { ...opt, name: e.target.value };
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-bold"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase text-stone-700 mb-1">
+                                      Number of Blades
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      value={opt.bladeCount}
+                                      onChange={(e) => {
+                                        const next = [...opts];
+                                        next[idx] = { ...opt, bladeCount: Math.max(1, Math.floor(Number(e.target.value) || 1)) };
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase text-stone-700 mb-1">
+                                      Additional Price (₹)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={opt.priceAdjustment}
+                                      onChange={(e) => {
+                                        const next = [...opts];
+                                        next[idx] = { ...opt, priceAdjustment: Math.max(0, Number(e.target.value) || 0) };
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-bold"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase text-stone-700 mb-1">
+                                      Short Description
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={opt.description || ""}
+                                      placeholder="Standard blade configuration"
+                                      onChange={(e) => {
+                                        const next = [...opts];
+                                        next[idx] = { ...opt, description: e.target.value };
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100 text-xs">
+                                  <div className="flex flex-wrap items-center gap-4">
+                                    <label className="flex items-center gap-1.5 font-semibold text-stone-700 cursor-pointer">
+                                      <input
+                                        type="radio"
+                                        name="default-blade-option"
+                                        checked={Boolean(opt.isDefault)}
+                                        onChange={() => {
+                                          const next = opts.map((o, i) => ({ ...o, isDefault: i === idx }));
+                                          setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                        }}
+                                        className="accent-red-700"
+                                      />
+                                      <span>Make This the Default Option</span>
+                                    </label>
+
+                                    <label className="flex items-center gap-1.5 font-semibold text-stone-700 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={opt.isEnabled !== false}
+                                        onChange={(e) => {
+                                          const next = [...opts];
+                                          next[idx] = { ...opt, isEnabled: e.target.checked };
+                                          setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                        }}
+                                        className="accent-red-700"
+                                      />
+                                      <span>Show This Option to Customers</span>
+                                    </label>
+                                  </div>
+
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() => {
+                                        const next = [...opts];
+                                        const [moved] = next.splice(idx, 1);
+                                        next.splice(idx - 1, 0, moved);
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="rounded border border-stone-200 px-2 py-1 text-[10px] font-bold disabled:opacity-30"
+                                    >
+                                      Up
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === opts.length - 1}
+                                      onClick={() => {
+                                        const next = [...opts];
+                                        const [moved] = next.splice(idx, 1);
+                                        next.splice(idx + 1, 0, moved);
+                                        setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                      }}
+                                      className="rounded border border-stone-200 px-2 py-1 text-[10px] font-bold disabled:opacity-30"
+                                    >
+                                      Down
+                                    </button>
+                                    {opts.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const next = opts.filter((_, i) => i !== idx);
+                                          setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                                        }}
+                                        className="rounded border border-red-200 px-2 py-1 text-[10px] font-bold text-red-600"
+                                      >
+                                        Delete
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [
+                                ...opts,
+                                {
+                                  id: `blade-${Date.now()}`,
+                                  name: "New Blade Option",
+                                  bladeCount: 6,
+                                  description: "",
+                                  priceAdjustment: 0,
+                                  isDefault: false,
+                                  isEnabled: true,
+                                },
+                              ];
+                              setConfig((prev) => (prev ? { ...prev, bladeConfig: { enabled: true, options: next } } : prev));
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:border-red-700"
+                          >
+                            <Plus size={13} /> Add Blade Option
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
