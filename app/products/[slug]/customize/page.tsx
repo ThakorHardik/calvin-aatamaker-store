@@ -1794,24 +1794,15 @@ function PersonalizationStudioContent() {
                 </div>
               )}
 
-              {/* Viewport: 3D Viewport with Prototype & Unassigned State Handling */}
-              {!modelProfile && visualStageMode === "3d" ? (
-                <div className="mt-3 flex flex-col items-center justify-center rounded-2xl border border-stone-200 bg-[#FAF9F6] p-8 text-center min-h-[440px]">
-                  <Box className="h-10 w-10 text-stone-400 mb-3" />
-                  <h4 className="text-sm font-semibold text-stone-800">3D Model Preview Pending Configuration</h4>
-                  <p className="text-xs text-stone-500 mt-1 max-w-sm">
-                    A verified 3D CAD appliance model has not yet been assigned to {product.name}. You can still customize your cabinet finish, sieve assortment, and personal engraving in the options panel.
-                  </p>
-                </div>
-              ) : (
-                <div
-                  className={
-                    visualStageMode === "3d"
-                      ? "mt-3 block"
-                      : "fixed -left-[9999px] top-0 pointer-events-none w-[640px] h-[640px] opacity-0"
-                  }
-                  aria-hidden={visualStageMode !== "3d"}
-                >
+              {/* Viewport: 3D Viewport (uses assigned modelProfile or approved DEFAULT_PERSONALISATION_MODEL) */}
+              <div
+                className={
+                  visualStageMode === "3d"
+                    ? "mt-3 block"
+                    : "fixed -left-[9999px] top-0 pointer-events-none w-[640px] h-[640px] opacity-0"
+                }
+                aria-hidden={visualStageMode !== "3d"}
+              >
                   <ViewportPreview
                     ref={viewportRef}
                     model={modelProfile}
@@ -1836,7 +1827,6 @@ function PersonalizationStudioContent() {
                     </div>
                   )}
                 </div>
-              )}
 
               {/* Viewport: Machine Reference Photos */}
               {visualStageMode === "photos" && (
