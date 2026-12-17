@@ -15,3 +15,6 @@ npm-debug.log*
 
 .vercel
 .env*
+
+# Local Blender installation (do not commit)
+tools/blender/

@@ -1677,7 +1677,7 @@ export default function ProductsAdminPage() {
                   />
                   <Toggle
                     title="Personalisation"
-                    detail="Allow custom artwork for this product"
+                    detail="Allow custom artwork for this product — Uses the approved white Aatamaker 3D model and default door customization experience."
                     checked={form.is_customisable}
                     onChange={(value) =>
                       setForm({

@@ -34,9 +34,12 @@ import type {
   CanvasLayer,
   PhotoLayer,
   TextLayer,
+  ShapeLayer,
+  PhotoFrameLayer,
   ProtectedBrandingConfig,
   SafeMarginMm,
 } from "@/types/3d-model";
+import { getShapeSvgPath } from "@/lib/customizer-shapes";
 import {
   DesignHistoryManager,
   computeNormalizedBrandingBox,
@@ -44,14 +47,20 @@ import {
 } from "@/lib/3d/canonical-design";
 import { resolveCustomizationAssetUrl, getOrCreateGuestToken } from "@/lib/3d/storage-assets";
 import { saveLocalArtworkBlob } from "@/lib/3d/artwork-cache";
+import { calculateEffectiveDpi, exportPrintReadyArtwork } from "@/lib/3d/print-export";
+
+import doorSpec from "@/public/door-master/calvin-door-print-spec-v3.json";
 
 interface EditorCanvasProps {
   surfaceWidthMm: number;
   surfaceHeightMm: number;
+  backgroundColor?: string;
   safeMarginsMm: SafeMarginMm;
   branding: ProtectedBrandingConfig;
   initialLayers?: CanvasLayer[];
   onLayersChange: (layers: CanvasLayer[]) => void;
+  selectedLayerId?: string | null;
+  onSelectLayer?: (id: string | null) => void;
   onDesignValidChange?: (isValid: boolean) => void;
 }
 
@@ -224,7 +233,12 @@ function CanvasPhotoElement({ layer }: { layer: PhotoLayer }) {
         alt={layer.name}
         crossOrigin="anonymous"
         className="w-full h-full object-contain pointer-events-none"
-        style={{ filter: filterStyle }}
+        style={{
+          filter: filterStyle,
+          transform: `translate3d(${layer.imageOffsetX ?? 0}%, ${layer.imageOffsetY ?? 0}%, 0) scale(${layer.imageScale ?? 1})`,
+          transformOrigin: "center center",
+          willChange: "transform",
+        }}
       />
     </div>
   );
@@ -233,34 +247,64 @@ function CanvasPhotoElement({ layer }: { layer: PhotoLayer }) {
 export function EditorCanvas({
   surfaceWidthMm,
   surfaceHeightMm,
+  backgroundColor = "#111114",
   safeMarginsMm,
   branding,
   initialLayers = [],
   onLayersChange,
+  selectedLayerId: selectedLayerIdProp,
+  onSelectLayer,
   onDesignValidChange,
 }: EditorCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [layers, setLayers] = useState<CanvasLayer[]>(initialLayers);
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [internalSelectedLayerId, setInternalSelectedLayerId] = useState<string | null>(
+    selectedLayerIdProp ?? null,
+  );
+  const selectedLayerId =
+    selectedLayerIdProp !== undefined ? selectedLayerIdProp : internalSelectedLayerId;
+  const setSelectedLayerId = useCallback(
+    (id: string | null) => {
+      setInternalSelectedLayerId(id);
+      onSelectLayer?.(id);
+    },
+    [onSelectLayer],
+  );
   const [aspectLocked, setAspectLocked] = useState(true);
   const [history] = useState(() => new DesignHistoryManager<CanvasLayer[]>(initialLayers));
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
+  const [workspaceZoom, setWorkspaceZoom] = useState(1);
+  const [isExportingPrint, setIsExportingPrint] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const latestLayersRef = useRef<CanvasLayer[]>(layers);
+  latestLayersRef.current = layers;
 
-  // Synchronize external initialLayers when loaded from draft/saved design
-  const initialLayersRef = useRef<string>("");
+  // Synchronize external initialLayers when loaded from draft/saved design or modified via StudioToolbarPanel
+  const initialLayersRef = useRef<string>(JSON.stringify(initialLayers));
   useEffect(() => {
     const serialized = JSON.stringify(initialLayers);
-    if (serialized !== initialLayersRef.current && initialLayers.length > 0) {
+    if (serialized !== initialLayersRef.current) {
       initialLayersRef.current = serialized;
       setLayers(initialLayers);
-      history.reset(initialLayers);
+      history.pushState(initialLayers);
+      setCanUndo(history.canUndo());
+      setCanRedo(history.canRedo());
     }
   }, [initialLayers, history]);
 
   // Dedicated Crop Mode State for Photo Layers
   const [isCropping, setIsCropping] = useState(false);
+  const [repositioningFrameId, setRepositioningFrameId] = useState<string | null>(null);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [editingTextDraft, setEditingTextDraft] = useState<string>("");
+  const frameRepositionDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origOffsetX: number;
+    origOffsetY: number;
+  } | null>(null);
   const [cropDraft, setCropDraft] = useState<{
     x: number;
     y: number;
@@ -291,6 +335,7 @@ export function EditorCanvas({
   // Sync history state
   const updateLayers = useCallback(
     (newLayers: CanvasLayer[]) => {
+      initialLayersRef.current = JSON.stringify(newLayers);
       setLayers(newLayers);
       history.pushState(newLayers);
       setCanUndo(history.canUndo());
@@ -309,6 +354,7 @@ export function EditorCanvas({
   const handleUndo = () => {
     const prevState = history.undo();
     if (prevState) {
+      initialLayersRef.current = JSON.stringify(prevState);
       setLayers(prevState);
       setCanUndo(history.canUndo());
       setCanRedo(history.canRedo());
@@ -319,6 +365,7 @@ export function EditorCanvas({
   const handleRedo = () => {
     const nextState = history.redo();
     if (nextState) {
+      initialLayersRef.current = JSON.stringify(nextState);
       setLayers(nextState);
       setCanUndo(history.canUndo());
       setCanRedo(history.canRedo());
@@ -374,7 +421,7 @@ export function EditorCanvas({
         sourceHeightPx: img.height,
         rotationDeg: 0,
       };
-      onLayersChange([...layers, newLayer]);
+      updateLayers([...layers, newLayer]);
       setSelectedLayerId(layerId);
       setConflictWarning(null);
     };
@@ -545,7 +592,11 @@ export function EditorCanvas({
     e.stopPropagation();
     e.preventDefault();
 
-    if (!selectedLayer || !containerRef.current) return;
+    if (!mode || !selectedLayer || !containerRef.current) return;
+    if (selectedLayer.locked) return;
+    if (mode === "move" && selectedLayer.permissions?.canMove === false) return;
+    if (mode === "rotate" && selectedLayer.permissions?.canRotate === false) return;
+    if (mode.startsWith("resize") && selectedLayer.permissions?.canResize === false) return;
 
     const boardRect = containerRef.current.getBoundingClientRect();
     const layerScreenCenterX = boardRect.left + (selectedLayer.x + selectedLayer.width / 2) * boardRect.width;
@@ -580,70 +631,80 @@ export function EditorCanvas({
       let nextH = drag.layerInitH;
       let nextRot = drag.layerInitRot;
 
+      const keepAspect = aspectLocked || selectedLayer.type === "photo";
+
       if (drag.mode === "move") {
-        nextX = Math.max(0, Math.min(1 - nextW, drag.layerInitX + normDeltaX));
-        nextY = Math.max(0, Math.min(1 - nextH, drag.layerInitY + normDeltaY));
+        const minX = Math.min(0, 1 - nextW);
+        const maxX = Math.max(0, 1 - nextW);
+        const minY = Math.min(0, 1 - nextH);
+        const maxY = Math.max(0, 1 - nextH);
+        nextX = Math.max(minX, Math.min(maxX, drag.layerInitX + normDeltaX));
+        nextY = Math.max(minY, Math.min(maxY, drag.layerInitY + normDeltaY));
       } else if (drag.mode === "resize-br") {
-        nextW = Math.max(0.1, Math.min(1 - nextX, drag.layerInitW + normDeltaX));
-        if (aspectLocked) {
+        nextW = Math.max(0.08, drag.layerInitW + normDeltaX);
+        if (keepAspect) {
           nextH = nextW / drag.aspectRatio;
         } else {
-          nextH = Math.max(0.04, Math.min(1 - nextY, drag.layerInitH + normDeltaY));
+          nextH = Math.max(0.04, drag.layerInitH + normDeltaY);
         }
       } else if (drag.mode === "resize-bl") {
-        const potentialW = drag.layerInitW - normDeltaX;
-        if (potentialW >= 0.1 && drag.layerInitX + normDeltaX >= 0) {
-          nextX = drag.layerInitX + normDeltaX;
-          nextW = potentialW;
-        }
-        if (aspectLocked) {
+        const potentialW = Math.max(0.08, drag.layerInitW - normDeltaX);
+        nextX = drag.layerInitX + (drag.layerInitW - potentialW);
+        nextW = potentialW;
+        if (keepAspect) {
           nextH = nextW / drag.aspectRatio;
         } else {
-          nextH = Math.max(0.04, Math.min(1 - nextY, drag.layerInitH + normDeltaY));
+          nextH = Math.max(0.04, drag.layerInitH + normDeltaY);
         }
       } else if (drag.mode === "resize-tr") {
-        nextW = Math.max(0.1, Math.min(1 - nextX, drag.layerInitW + normDeltaX));
-        if (aspectLocked) {
+        nextW = Math.max(0.08, drag.layerInitW + normDeltaX);
+        if (keepAspect) {
           nextH = nextW / drag.aspectRatio;
           nextY = drag.layerInitY + (drag.layerInitH - nextH);
         } else {
-          const potentialH = drag.layerInitH - normDeltaY;
-          if (potentialH >= 0.04 && drag.layerInitY + normDeltaY >= 0) {
-            nextY = drag.layerInitY + normDeltaY;
-            nextH = potentialH;
-          }
+          const potentialH = Math.max(0.04, drag.layerInitH - normDeltaY);
+          nextY = drag.layerInitY + (drag.layerInitH - potentialH);
+          nextH = potentialH;
         }
       } else if (drag.mode === "resize-tl") {
-        const potentialW = drag.layerInitW - normDeltaX;
-        if (potentialW >= 0.1 && drag.layerInitX + normDeltaX >= 0) {
-          nextX = drag.layerInitX + normDeltaX;
-          nextW = potentialW;
-        }
-        if (aspectLocked) {
+        const potentialW = Math.max(0.08, drag.layerInitW - normDeltaX);
+        nextX = drag.layerInitX + (drag.layerInitW - potentialW);
+        nextW = potentialW;
+        if (keepAspect) {
           nextH = nextW / drag.aspectRatio;
           nextY = drag.layerInitY + (drag.layerInitH - nextH);
         } else {
-          const potentialH = drag.layerInitH - normDeltaY;
-          if (potentialH >= 0.04 && drag.layerInitY + normDeltaY >= 0) {
-            nextY = drag.layerInitY + normDeltaY;
-            nextH = potentialH;
-          }
+          const potentialH = Math.max(0.04, drag.layerInitH - normDeltaY);
+          nextY = drag.layerInitY + (drag.layerInitH - potentialH);
+          nextH = potentialH;
         }
       } else if (drag.mode === "resize-r") {
-        nextW = Math.max(0.1, Math.min(1 - nextX, drag.layerInitW + normDeltaX));
+        nextW = Math.max(0.08, drag.layerInitW + normDeltaX);
+        if (aspectLocked || selectedLayer.type === "photo") {
+          nextH = nextW / drag.aspectRatio;
+          nextY = drag.layerInitY + (drag.layerInitH - nextH) / 2;
+        }
       } else if (drag.mode === "resize-l") {
-        const potentialW = drag.layerInitW - normDeltaX;
-        if (potentialW >= 0.1 && drag.layerInitX + normDeltaX >= 0) {
-          nextX = drag.layerInitX + normDeltaX;
-          nextW = potentialW;
+        const potentialW = Math.max(0.08, drag.layerInitW - normDeltaX);
+        nextX = drag.layerInitX + (drag.layerInitW - potentialW);
+        nextW = potentialW;
+        if (aspectLocked || selectedLayer.type === "photo") {
+          nextH = nextW / drag.aspectRatio;
+          nextY = drag.layerInitY + (drag.layerInitH - nextH) / 2;
         }
       } else if (drag.mode === "resize-b") {
-        nextH = Math.max(0.04, Math.min(1 - nextY, drag.layerInitH + normDeltaY));
+        nextH = Math.max(0.04, drag.layerInitH + normDeltaY);
+        if (aspectLocked || selectedLayer.type === "photo") {
+          nextW = nextH * drag.aspectRatio;
+          nextX = drag.layerInitX + (drag.layerInitW - nextW) / 2;
+        }
       } else if (drag.mode === "resize-t") {
-        const potentialH = drag.layerInitH - normDeltaY;
-        if (potentialH >= 0.04 && drag.layerInitY + normDeltaY >= 0) {
-          nextY = drag.layerInitY + normDeltaY;
-          nextH = potentialH;
+        const potentialH = Math.max(0.04, drag.layerInitH - normDeltaY);
+        nextY = drag.layerInitY + (drag.layerInitH - potentialH);
+        nextH = potentialH;
+        if (aspectLocked || selectedLayer.type === "photo") {
+          nextW = nextH * drag.aspectRatio;
+          nextX = drag.layerInitX + (drag.layerInitW - nextW) / 2;
         }
       } else if (drag.mode === "rotate") {
         const angleRad = Math.atan2(
@@ -654,20 +715,24 @@ export function EditorCanvas({
         nextRot = angleDeg;
       }
 
-      setLayers((prev) =>
-        prev.map((l) =>
-          l.id === selectedLayerId
-            ? ({
-                ...l,
-                x: nextX,
-                y: nextY,
-                width: nextW,
-                height: nextH,
-                rotationDeg: nextRot,
-              } as CanvasLayer)
-            : l,
-        ),
-      );
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        setLayers((prev) =>
+          prev.map((l) =>
+            l.id === selectedLayerId
+              ? ({
+                  ...l,
+                  x: nextX,
+                  y: nextY,
+                  width: nextW,
+                  height: nextH,
+                  rotationDeg: nextRot,
+                } as CanvasLayer)
+              : l,
+          ),
+        );
+      });
     };
 
     const handlePointerUp = () => {
@@ -754,51 +819,123 @@ export function EditorCanvas({
     <div className="flex flex-col lg:flex-row gap-6 items-start">
       {/* 2D Canvas Viewport Column */}
       <div className="flex-1 w-full flex flex-col items-center">
-        {/* Undo / Redo & Toolbar */}
-        <div className="w-full max-w-md mb-3 flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="btn-undo"
-              onClick={handleUndo}
-              disabled={!canUndo}
-              className="p-2 rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 disabled:opacity-40 transition shadow-2xs"
-              title="Undo"
-            >
-              <Undo2 size={15} />
-            </button>
-            <button
-              type="button"
-              data-testid="btn-redo"
-              onClick={handleRedo}
-              disabled={!canRedo}
-              className="p-2 rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 disabled:opacity-40 transition shadow-2xs"
-              title="Redo"
-            >
-              <Redo2 size={15} />
-            </button>
-          </div>
+        {/* Contextual Shape / PhotoFrame Bar (only when selected) */}
+        <div className="w-full max-w-md mb-1 flex items-center justify-center gap-2 px-1">
 
-          <div className="flex items-center gap-2">
-            <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 shadow-2xs hover:bg-stone-50 transition">
-              <Upload size={14} className="text-amber-600" />
-              Upload Photo
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={handlePhotoUpload}
-              />
-            </label>
+          {selectedLayer?.type === "shape" && (
+            <div className="flex items-center gap-1.5 bg-white border border-stone-200 rounded-lg px-2 py-1 shadow-2xs">
+              <span className="text-[10px] font-semibold text-stone-500 mr-0.5">Colour</span>
+              {PRESET_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() =>
+                    updateLayers(
+                      layers.map((l) =>
+                        l.id === selectedLayer.id ? { ...l, fillColorHex: hex } : l,
+                      ),
+                    )
+                  }
+                  style={{ backgroundColor: hex }}
+                  className={`w-4 h-4 rounded-full border ${
+                    (selectedLayer as ShapeLayer).fillColorHex.toLowerCase() === hex.toLowerCase()
+                      ? "border-[#C82026] ring-2 ring-[#C82026]/30"
+                      : "border-stone-300"
+                  }`}
+                  title={`Shape colour ${hex}`}
+                  aria-label={`Set shape colour ${hex}`}
+                />
+              ))}
+            </div>
+          )}
 
-            <button
-              onClick={handleAddText}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-stone-800 transition"
-            >
-              <Type size={14} />
-              Add Text
-            </button>
-          </div>
+          {selectedLayer?.type === "photo_frame" && (() => {
+            const frame = selectedLayer as PhotoFrameLayer;
+            const isRepositioning = repositioningFrameId === frame.id;
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 bg-white border border-stone-200 rounded-lg px-2 py-1 shadow-2xs">
+                {frame.imageUrl && !isRepositioning && (
+                  <button
+                    type="button"
+                    onClick={() => setRepositioningFrameId(frame.id)}
+                    className="px-2 py-1 rounded text-[11px] font-semibold bg-[#FAF7F2] text-[#242424] border border-[#E8E2D9] hover:border-[#C82026]"
+                  >
+                    Adjust Photo
+                  </button>
+                )}
+                {isRepositioning && (
+                  <>
+                    <label className="flex items-center gap-1 text-[10px] font-semibold text-stone-600">
+                      Zoom
+                      <input
+                        type="range"
+                        min={1}
+                        max={5}
+                        step={0.1}
+                        value={frame.imageScale ?? 1}
+                        onChange={(e) =>
+                          updateLayers(
+                            layers.map((l) =>
+                              l.id === frame.id
+                                ? { ...frame, imageScale: Number(e.target.value) }
+                                : l,
+                            ),
+                          )
+                        }
+                        className="w-16 accent-[#C82026]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLayers(
+                          layers.map((l) =>
+                            l.id === frame.id
+                              ? { ...frame, imageOffsetX: 0, imageOffsetY: 0, imageScale: 1 }
+                              : l,
+                          ),
+                        )
+                      }
+                      className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-stone-200 hover:bg-stone-50"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRepositioningFrameId(null)}
+                      className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#C82026] text-white"
+                    >
+                      Done
+                    </button>
+                  </>
+                )}
+                {frame.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRepositioningFrameId(null);
+                      updateLayers(
+                        layers.map((l) =>
+                          l.id === frame.id
+                            ? {
+                                ...frame,
+                                imageUrl: undefined,
+                                imageOffsetX: 0,
+                                imageOffsetY: 0,
+                                imageScale: 1,
+                              }
+                            : l,
+                        ),
+                      );
+                    }}
+                    className="px-2 py-1 rounded text-[11px] font-medium text-red-700 hover:bg-red-50"
+                  >
+                    Remove Photo
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Warning Banner */}
@@ -811,28 +948,11 @@ export function EditorCanvas({
 
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] items-start gap-4 w-full min-w-0">
           <div className="w-full min-w-0 flex justify-center">
-        {/* Workspace Canvas Container (CALVIN Warm Ivory & Champagne Studio Surround) */}
-        <div className="w-full max-w-md rounded-2xl border border-[#EAE3D8] bg-gradient-to-b from-[#FAF7F2] to-[#F5EFE6] p-4 sm:p-6 shadow-[0_12px_36px_-12px_rgba(20,18,17,0.12)] flex flex-col items-center justify-center gap-4">
-          {/* Straight-On V11 Front Door Presentation Shell (392x815mm proportions, Non-Editable) */}
-          <div className="w-full max-w-[346px] rounded-xl bg-[#2B332D] px-3 pt-2 pb-3 shadow-2xl border border-[#414D43] ring-1 ring-black/30">
-            {/* Fixed Upper Header Band + Official CALVIN Branding (116mm header, 120x30mm logo) */}
-            <div className="pointer-events-none select-none flex items-center justify-center h-[72px] rounded-t-md bg-gradient-to-b from-[#353F37] to-[#2B332D] border-b border-[#B18D60]/50 shadow-inner mb-1">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                data-testid="official-calvin-logo"
-                src="/images/calvin-aatamaker-logo.png"
-                alt="CALVIN"
-                className="h-[24px] w-auto object-contain opacity-95"
-              />
-            </div>
-
-            {/* Dedicated Printable Artwork Region (364x685mm) + Upper-Left Champagne Bronze Handle */}
+        {/* Clean Neutral Canvas Surround (no beige backing card) */}
+        <div className="w-full flex flex-col items-center justify-center">
+          {/* Clean Neutral Stage for V3 Full Front Elevation */}
+          <div className="w-full max-w-[346px]">
             <div className="relative">
-              {/* Upper-Left Champagne Bronze Handle (14x120mm, Non-Editable Hardware) */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute left-[10px] top-[9%] z-30 w-3 h-[104px] rounded-full bg-gradient-to-r from-[#8C6D46] via-[#D9B88F] to-[#9A784E] shadow-[0_3px_8px_rgba(0,0,0,0.6)] border border-[#B18D60]/80"
-              />
 
               {/* The 2D Interactive Board (Canonical Printable Artwork Surface) */}
               <div
@@ -863,10 +983,11 @@ export function EditorCanvas({
                   }
                 }}
                 data-board-container="true"
-                className="relative w-full max-w-[320px] mx-auto rounded-md border border-stone-700/80 bg-[#18181C] shadow-inner overflow-hidden select-none"
+                className="relative w-full max-w-[340px] min-w-[240px] mx-auto rounded-md overflow-hidden select-none"
             style={{
-              aspectRatio: `${surfaceWidthMm || 364} / ${surfaceHeightMm || 685}`,
-              maxHeight: "560px",
+              backgroundColor,
+              aspectRatio: "480 / 880",
+              maxHeight: "620px",
             }}
             onClick={(e) => {
               // Clear selection only when clicking empty board space
@@ -880,42 +1001,65 @@ export function EditorCanvas({
               }
             }}
           >
+            {/* Approved V3 Full Front Elevation SVG (Top Assembly to Caster Wheels, no green border) */}
+            <img
+              src="/door-master/calvin-product-front-elevation-v3.svg"
+              alt="CALVIN Aatamaker Front Elevation V3"
+              className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
+              draggable={false}
+            />
+            {/* Upper Curved Wave / Drawer Recess Mask (z-30 above photo layers so photos never bleed into recess) */}
+            <img
+              src="/door-master/calvin-product-front-elevation-v3.svg"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 h-full w-full object-contain"
+              style={{ clipPath: "inset(0 0 91.5% 0)" }}
+              draggable={false}
+            />
+            {/* Fixed Official CALVIN Logo Sticker (Upper-Right Door, Non-Editable) */}
+            <img
+              id="CALVIN_LOGO_STICKER"
+              data-testid="official-calvin-logo"
+              src="/images/calvin-aatamaker-logo.png"
+              alt="CALVIN"
+              className="pointer-events-none select-none absolute right-[11.5%] top-[11.8%] z-30 w-[18.75%] h-auto object-contain rounded-[2px] shadow-xs"
+              draggable={false}
+            />
             {/* Subtle Matte Powder-Coat Texture Background */}
             {isFileDragOver && (
-              <div className="absolute inset-0 z-40 flex items-center justify-center rounded-md border-2 border-dashed border-[#B18D60] bg-[#FAF7F2]/85 backdrop-blur-[1px] pointer-events-none">
+              <div className="absolute inset-0 z-40 flex items-center justify-center rounded-md border-2 border-dashed border-[#B18D60] bg-[#FAF7F2]/40 pointer-events-none">
                 <span className="rounded-full bg-[#414D43] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md">
                   Drop JPG, PNG, or WebP here
                 </span>
               </div>
             )}
 
-            <div
-              data-board-bg="true"
-              className="absolute inset-0 bg-gradient-to-b from-[#202026] via-[#18181C] to-[#131317]"
-            />
-
-            {/* Safe Margins Guide Border */}
-            <div
-              data-testid="safe-margin-guide"
-              data-board-bg="true"
-              className="absolute border border-dashed border-stone-600/70 pointer-events-none rounded"
-              style={{
-                top: `${(safeMarginsMm.top / surfaceHeightMm) * 100}%`,
-                bottom: `${(safeMarginsMm.bottom / surfaceHeightMm) * 100}%`,
-                left: `${(safeMarginsMm.left / surfaceWidthMm) * 100}%`,
-                right: `${(safeMarginsMm.right / surfaceWidthMm) * 100}%`,
-              }}
-            >
-              <span className="absolute bottom-1 right-1 text-[8px] font-mono text-stone-500">
-                Safe Printable Zone
-              </span>
-            </div>
+            {/* Old door background & safe margin text removed — calvin-door-master-v3.svg is the single source of truth */}
 
             {/* Red dotted branding exclusion box removed */}
 
             {/* Duplicate lower logo removed — single fixed CALVIN logo lives in the upper header band */}
 
-            {/* Active Canvas Layers */}
+            {/* Active Canvas Layers (z-20 above front elevation, clipped to printable door) */}
+            <div
+              className="absolute z-20 overflow-hidden"
+              style={{ left: "4.17%", top: "5.45%", width: "91.67%", height: "85.8%" }}
+            >
+              {!layers.some((l) => l.type === "photo" || l.type === "photo_frame") && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <label className="pointer-events-auto cursor-pointer inline-flex items-center gap-2 rounded-full border border-[#D6CEC2] bg-white/95 px-4 py-2.5 text-xs font-semibold text-[#242424] shadow-md hover:border-[#C82026] hover:text-[#C82026] transition">
+                    <ImageIcon size={15} />
+                    <span>+ Add Photo</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
             {layers.map((layer) => {
               if (!layer.visible) return null;
               const isSelected = layer.id === selectedLayerId;
@@ -951,20 +1095,275 @@ export function EditorCanvas({
                     <CanvasPhotoElement layer={layer as PhotoLayer} />
                   )}
 
-                  {/* Text Layer */}
-                  {layer.type === "text" && (
-                    <div
-                      className="w-full h-full flex items-center justify-center font-bold px-1 overflow-hidden pointer-events-none"
-                      style={{
-                        fontFamily: layer.fontFamily,
-                        color: layer.fillColorHex,
-                        textAlign: layer.textAlign,
-                        fontSize: `${Math.max(12, Math.round(layer.fontSizePt * 0.65))}px`,
-                      }}
+                  {/* Text Layer (with direct inline editing on double-click or tap-when-selected) */}
+                  {layer.type === "text" && (() => {
+                    const txt = layer as TextLayer;
+                    const canEditText = !txt.locked && txt.permissions?.canEditText !== false;
+                    const isEditingThis = editingTextId === txt.id;
+                    const fontSizePx = `${Math.max(12, Math.round(txt.fontSizePt * 0.65))}px`;
+
+                    if (isEditingThis) {
+                      return (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingTextDraft}
+                          onChange={(e) => setEditingTextDraft(e.target.value)}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const nextVal = editingTextDraft.trim() || txt.text;
+                              updateLayers(
+                                layers.map((l) =>
+                                  l.id === txt.id
+                                    ? { ...txt, text: nextVal, name: nextVal.slice(0, 20) }
+                                    : l,
+                                ),
+                              );
+                              setEditingTextId(null);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setEditingTextId(null);
+                            }
+                          }}
+                          onBlur={() => {
+                            const nextVal = editingTextDraft.trim() || txt.text;
+                            if (nextVal !== txt.text) {
+                              updateLayers(
+                                layers.map((l) =>
+                                  l.id === txt.id
+                                    ? { ...txt, text: nextVal, name: nextVal.slice(0, 20) }
+                                    : l,
+                                ),
+                              );
+                            }
+                            setEditingTextId(null);
+                          }}
+                          className="w-full h-full bg-white/90 px-1 font-bold outline-none ring-2 ring-[#C82026] rounded-xs"
+                          style={{
+                            fontFamily: txt.fontFamily,
+                            color: txt.fillColorHex,
+                            textAlign: txt.textAlign,
+                            fontSize: fontSizePx,
+                          }}
+                        />
+                      );
+                    }
+
+                    return (
+                      <div
+                        onDoubleClick={(e) => {
+                          if (!canEditText) return;
+                          e.stopPropagation();
+                          setEditingTextId(txt.id);
+                          setEditingTextDraft(txt.text);
+                        }}
+                        onClick={(e) => {
+                          if (isSelected && canEditText) {
+                            e.stopPropagation();
+                            setEditingTextId(txt.id);
+                            setEditingTextDraft(txt.text);
+                          }
+                        }}
+                        className="w-full h-full flex items-center justify-center font-bold px-1 overflow-hidden"
+                        style={{
+                          fontFamily: txt.fontFamily,
+                          color: txt.fillColorHex,
+                          textAlign: txt.textAlign,
+                          fontSize: fontSizePx,
+                        }}
+                      >
+                        {txt.text}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Solid Shape Layer */}
+                  {layer.type === "shape" && (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio={layer.shapeKind === "oval" ? "none" : "xMidYMid meet"}
+                      className="w-full h-full pointer-events-none"
                     >
-                      {layer.text}
-                    </div>
+                      <path
+                        d={getShapeSvgPath(layer.shapeKind)}
+                        fill={layer.fillColorHex}
+                        stroke={layer.strokeColorHex || "none"}
+                        strokeWidth={layer.strokeWidthPx || 0}
+                      />
+                    </svg>
                   )}
+
+                  {/* Photo Frame Layer with SVG ClipPath & Direct Drop/Reposition */}
+                  {layer.type === "photo_frame" && (() => {
+                    const frame = layer as PhotoFrameLayer;
+                    const clipId = `canvas-frame-clip-${frame.id}`;
+                    const isRect =
+                      frame.frameKind === "landscape_rect" ||
+                      frame.frameKind === "portrait_rect" ||
+                      frame.frameKind === "rounded_rect" ||
+                      frame.frameKind === "square";
+                    const isRepositioningThis = repositioningFrameId === frame.id;
+                    const scale = frame.imageScale ?? 1;
+                    const offX = frame.imageOffsetX ?? 0;
+                    const offY = frame.imageOffsetY ?? 0;
+
+                    return (
+                      <div
+                        className="w-full h-full relative"
+                        onDoubleClick={(e) => {
+                          if (!frame.imageUrl) return;
+                          e.stopPropagation();
+                          setSelectedLayerId(frame.id);
+                          setRepositioningFrameId(frame.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (e.dataTransfer.types.includes("Files")) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setIsFileDragOver(false);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          setIsFileDragOver(false);
+                          const file = e.dataTransfer.files?.[0];
+                          if (!file) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
+                          if (!allowedTypes.includes(file.type.toLowerCase())) {
+                            setConflictWarning("Unsupported format. Please drop a PNG, JPG, or WebP image.");
+                            return;
+                          }
+                          if (file.size > 10 * 1024 * 1024) {
+                            setConflictWarning("Image exceeds 10 MB limit.");
+                            return;
+                          }
+                          const localUrl = URL.createObjectURL(file);
+                          updateLayers(
+                            layers.map((l) =>
+                              l.id === frame.id
+                                ? {
+                                    ...frame,
+                                    imageUrl: localUrl,
+                                    originalFilename: file.name,
+                                    mimeType: file.type,
+                                    fileSizeBytes: file.size,
+                                    imageOffsetX: 0,
+                                    imageOffsetY: 0,
+                                    imageScale: 1,
+                                  }
+                                : l,
+                            ),
+                          );
+                          setSelectedLayerId(frame.id);
+                          setConflictWarning(null);
+                        }}
+                        onPointerDown={(e) => {
+                          if (!isRepositioningThis) return;
+                          e.stopPropagation();
+                          frameRepositionDragRef.current = {
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origOffsetX: offX,
+                            origOffsetY: offY,
+                          };
+                        }}
+                        onPointerMove={(e) => {
+                          if (!isRepositioningThis || !frameRepositionDragRef.current) return;
+                          e.stopPropagation();
+                          const dx = (e.clientX - frameRepositionDragRef.current.startX) * 0.4;
+                          const dy = (e.clientY - frameRepositionDragRef.current.startY) * 0.4;
+                          const nextX = Math.max(-50, Math.min(50, frameRepositionDragRef.current.origOffsetX + dx));
+                          const nextY = Math.max(-50, Math.min(50, frameRepositionDragRef.current.origOffsetY + dy));
+                          if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+                          rafRef.current = requestAnimationFrame(() => {
+                            rafRef.current = null;
+                            setLayers((prev) =>
+                              prev.map((l) =>
+                                l.id === frame.id
+                                  ? { ...(l as PhotoFrameLayer), imageOffsetX: nextX, imageOffsetY: nextY }
+                                  : l,
+                              ),
+                            );
+                          });
+                        }}
+                        onPointerUp={() => {
+                          if (frameRepositionDragRef.current) {
+                            frameRepositionDragRef.current = null;
+                            updateLayers(latestLayersRef.current);
+                          }
+                        }}
+                      >
+                        <svg
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio={isRect ? "none" : "xMidYMid meet"}
+                          className={`w-full h-full ${isRepositioningThis ? "cursor-move" : "pointer-events-none"}`}
+                        >
+                          <defs>
+                            <clipPath id={clipId}>
+                              <path d={getShapeSvgPath(frame.frameKind)} />
+                            </clipPath>
+                          </defs>
+                          {frame.imageUrl ? (
+                            <g clipPath={`url(#${clipId})`}>
+                              <image
+                                href={frame.imageUrl}
+                                x={offX}
+                                y={offY}
+                                width="100"
+                                height="100"
+                                preserveAspectRatio="xMidYMid slice"
+                                transform={`translate(50 50) scale(${scale}) translate(-50 -50)`}
+                              />
+                            </g>
+                          ) : (
+                            <g>
+                              <path
+                                d={getShapeSvgPath(frame.frameKind)}
+                                fill="#F5F0E8"
+                                stroke="#B18D60"
+                                strokeWidth="2.5"
+                                strokeDasharray="5 3"
+                              />
+                              <rect x="42" y="34" width="16" height="12" rx="2" fill="none" stroke="#78716C" strokeWidth="1.8" />
+                              <circle cx="47" cy="39" r="1.5" fill="#78716C" />
+                              <path d="M 43 44 L 48 40 L 52 43 L 55 41 L 57 44" fill="none" stroke="#78716C" strokeWidth="1.5" />
+                              <text
+                                x="50"
+                                y="56"
+                                textAnchor="middle"
+                                fontSize="7.5"
+                                fontWeight="600"
+                                fill="#44403C"
+                              >
+                                Drop your photo here
+                              </text>
+                              <text
+                                x="50"
+                                y="65"
+                                textAnchor="middle"
+                                fontSize="5.5"
+                                fill="#78716C"
+                              >
+                                JPG, PNG, WebP
+                              </text>
+                            </g>
+                          )}
+                          {isRepositioningThis && (
+                            <path
+                              d={getShapeSvgPath(frame.frameKind)}
+                              fill="none"
+                              stroke="#C82026"
+                              strokeWidth="3"
+                            />
+                          )}
+                        </svg>
+                      </div>
+                    );
+                  })()}
 
                   {/* Canva-Style Selection Bounding Box & 8 Resize Handles + Rotation Handle */}
                   {isSelected && !isCropping && (
@@ -1021,6 +1420,7 @@ export function EditorCanvas({
                 </div>
               );
             })}
+            </div>
 
             {/* Interactive Photo Crop Overlay Modal */}
             {isCropping && selectedLayer && selectedLayer.type === "photo" && (
@@ -1149,426 +1549,90 @@ export function EditorCanvas({
           </div>
         </div>
 
-        <p className="mt-2 text-center text-[11px] text-stone-500">
-          Click an element or select from the layer list to edit. Drag corners to scale, or use arrow keys to nudge.
-        </p>
-      </div>
+        {/* Floating Undo (Left) & Redo (Right) + Bottom Zoom/Export Toolbar */}
+        <div className="mt-2 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            data-testid="btn-undo"
+            onClick={handleUndo}
+            disabled={!canUndo}
+            className="h-9 w-9 rounded-full border border-stone-200 bg-white text-stone-700 hover:border-[#C82026] hover:text-[#C82026] disabled:opacity-40 transition shadow-xs flex items-center justify-center"
+            title="Undo"
+          >
+            <Undo2 size={15} />
+          </button>
 
-      {/* Property Inspector & Layer Manager Column */}
-      <div className="w-full lg:w-80 space-y-4">
-        {/* TASK 1: Design Layers List (Always Synchronized) */}
-        <div data-testid="design-layers-list" className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-stone-100">
-            <span className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
-              <Layers size={13} className="text-amber-600" />
-              Design Layers ({layers.length})
+          <div className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setWorkspaceZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+              className="px-1.5 text-xs font-bold text-stone-700 hover:text-[#C82026]"
+              title="Zoom Out Workspace"
+            >
+              -
+            </button>
+            <span className="min-w-[38px] text-center text-[11px] font-semibold text-stone-700">
+              {Math.round(workspaceZoom * 100)}%
             </span>
-            <span className="text-[10px] text-stone-400 font-mono">Front Panel</span>
-          </div>
-
-          <div className="space-y-1.5">
-            {/* Fixed Protected Brand Layer (Non-editable) */}
-            {branding.enabled && (
-              <div className="flex items-center justify-between p-2 rounded-lg bg-stone-50 border border-stone-200 text-xs select-none">
-                <div className="flex items-center gap-2">
-                  <Lock size={12} className="text-amber-600 shrink-0" />
-                  <span className="font-semibold text-stone-800">Official CALVIN Logo (Locked)</span>
-                </div>
-                <span className="text-[9px] uppercase tracking-wider font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                  Fixed
-                </span>
-              </div>
-            )}
-
-            {/* Customer Layers */}
-            {layers.length === 0 ? (
-              <p className="text-[11px] text-stone-400 italic py-2 text-center">
-                No custom layers added yet. Upload a photo or add text above.
-              </p>
-            ) : (
-              layers.map((layer) => {
-                const isSelected = layer.id === selectedLayerId;
-                return (
-                  <div
-                    key={layer.id}
-                    data-testid={`layer-item-${layer.id}`}
-                    onClick={() => setSelectedLayerId(layer.id)}
-                    className={`flex items-center justify-between p-2 rounded-lg border text-xs cursor-pointer transition ${
-                      isSelected
-                        ? "bg-amber-50/90 border-amber-400 ring-1 ring-amber-400 text-amber-950 font-bold shadow-2xs"
-                        : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
-                    }`}
-                  >
-                    <div
-                      data-testid={`layer-select-${layer.id}`}
-                      className="flex items-center gap-2 min-w-0"
-                    >
-                      {layer.type === "photo" ? (
-                        <ImageIcon size={13} className="text-amber-600 shrink-0" />
-                      ) : (
-                        <Type size={13} className="text-stone-700 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {layer.type === "text"
-                          ? `"${(layer as TextLayer).text || "Text"}"`
-                          : layer.name || "Customer Photo"}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        data-testid={`layer-visibility-${layer.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleLayerVisibility(layer.id);
-                        }}
-                        className="p-1 text-stone-400 hover:text-stone-700 rounded transition"
-                        title={layer.visible ? "Hide layer" : "Show layer"}
-                      >
-                        {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`layer-delete-${layer.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedLayerId(layer.id);
-                          deleteSelectedLayer();
-                        }}
-                        className="p-1 text-stone-400 hover:text-rose-600 rounded transition"
-                        title="Delete layer"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-          </div>
-          </div>
-        </div>
-
-          </div>
-
-          <aside className="w-full min-w-0 xl:max-h-[640px] xl:overflow-y-auto">
-        {/* Selected Layer Properties Inspector */}
-        {selectedLayer ? (
-          <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs space-y-4 animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-800 flex items-center gap-1.5">
-                {selectedLayer.type === "photo" ? <ImageIcon size={13} /> : <Type size={13} />}
-                {selectedLayer.type === "photo" ? "Photo Properties" : "Text Properties"}
-              </span>
+            <button
+              type="button"
+              onClick={() => setWorkspaceZoom((z) => Math.min(2, Number((z + 0.15).toFixed(2))))}
+              className="px-1.5 text-xs font-bold text-stone-700 hover:text-[#C82026]"
+              title="Zoom In Workspace"
+            >
+              +
+            </button>
+            {workspaceZoom !== 1 && (
               <button
                 type="button"
-                onClick={deleteSelectedLayer}
-                className="text-stone-400 hover:text-rose-600 transition"
-                title="Delete Layer"
+                onClick={() => setWorkspaceZoom(1)}
+                className="ml-0.5 text-[10px] font-semibold text-[#C82026] hover:underline"
               >
-                <Trash2 size={15} />
+                Reset
               </button>
-            </div>
-
-            {/* Photo Crop Action */}
-            {selectedLayer.type === "photo" && (
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-stone-50 border border-stone-200">
-                <div className="text-xs">
-                  <span className="font-semibold text-stone-800 block">Photo Cropping</span>
-                  <span className="text-[10px] text-stone-500">
-                    {selectedLayer.crop ? "Custom crop applied" : "Full original photo"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {selectedLayer.crop && (
-                    <button
-                      type="button"
-                      data-testid="btn-reset-crop"
-                      onClick={handleResetCrop}
-                      className="px-2 py-1 text-[11px] text-stone-600 hover:text-stone-900 border border-stone-200 rounded-md bg-white transition"
-                    >
-                      Reset
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="btn-open-crop"
-                    onClick={handleStartCrop}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-amber-600 text-white hover:bg-amber-700 shadow-2xs transition"
-                  >
-                    <Crop size={12} />
-                    {selectedLayer.crop ? "Edit Crop" : "Crop"}
-                  </button>
-                </div>
-              </div>
             )}
-
-            {/* Size & Aspect Ratio Controls */}
-            <div className="space-y-2 pt-1 border-t border-stone-100">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-stone-700">
-                <span>Dimensions & Proportions</span>
-                <button
-                  type="button"
-                  data-testid="toggle-aspect-ratio"
-                  onClick={() => setAspectLocked(!aspectLocked)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border transition ${
-                    aspectLocked
-                      ? "bg-amber-50 text-amber-800 border-amber-300"
-                      : "bg-stone-50 text-stone-600 border-stone-200"
-                  }`}
-                  title={aspectLocked ? "Aspect Ratio Locked" : "Aspect Ratio Unlocked"}
-                >
-                  {aspectLocked ? <Lock size={10} /> : <LockOpen size={10} />}
-                  <span>{aspectLocked ? "Locked Aspect" : "Free Scaling"}</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="text-[10px] text-stone-500 block mb-0.5">Width (%)</label>
-                  <input
-                    type="number"
-                    data-testid="input-layer-width"
-                    min={10}
-                    max={90}
-                    value={Math.round(selectedLayer.width * 100)}
-                    onChange={(e) => {
-                      const newW = Number(e.target.value) / 100;
-                      if (aspectLocked) {
-                        const ratio = selectedLayer.height / selectedLayer.width;
-                        updateSelectedLayer({ width: newW, height: newW * ratio });
-                      } else {
-                        updateSelectedLayer({ width: newW });
-                      }
-                    }}
-                    className="w-full rounded-md border border-stone-200 px-2 py-1 text-xs font-mono font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-stone-500 block mb-0.5">Height (%)</label>
-                  <input
-                    type="number"
-                    data-testid="input-layer-height"
-                    min={4}
-                    max={90}
-                    value={Math.round(selectedLayer.height * 100)}
-                    onChange={(e) => {
-                      const newH = Number(e.target.value) / 100;
-                      if (aspectLocked) {
-                        const ratio = selectedLayer.width / selectedLayer.height;
-                        updateSelectedLayer({ height: newH, width: newH * ratio });
-                      } else {
-                        updateSelectedLayer({ height: newH });
-                      }
-                    }}
-                    className="w-full rounded-md border border-stone-200 px-2 py-1 text-xs font-mono font-semibold"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Rotation Controls */}
-            <div className="space-y-1.5 pt-2 border-t border-stone-100">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-stone-700">
-                <span>Rotation Angle</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-stone-800">{selectedLayer.rotationDeg}°</span>
-                  {selectedLayer.rotationDeg !== 0 && (
-                    <button
-                      type="button"
-                      data-testid="btn-reset-rotation"
-                      onClick={() => updateSelectedLayer({ rotationDeg: 0 })}
-                      className="p-0.5 text-stone-400 hover:text-amber-700 rounded transition"
-                      title="Reset Rotation to 0°"
-                    >
-                      <RotateCcw size={12} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <input
-                type="range"
-                data-testid="slider-layer-rotation"
-                min={-180}
-                max={180}
-                step={5}
-                value={selectedLayer.rotationDeg}
-                onChange={(e) => updateSelectedLayer({ rotationDeg: Number(e.target.value) })}
-                className="w-full accent-amber-600"
-              />
-            </div>
-
-            {/* Position & Directional D-Pad */}
-            <div className="space-y-2 pt-2 border-t border-stone-100">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-stone-700">
-                <span>Position & Alignment</span>
-                <span className="font-mono text-stone-400 text-[10px]">
-                  X: {Math.round(selectedLayer.x * 100)}% Y: {Math.round(selectedLayer.y * 100)}%
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                {/* D-Pad Buttons */}
-                <div className="grid grid-cols-3 gap-1 w-24">
-                  <div />
-                  <button
-                    type="button"
-                    data-testid="dpad-up"
-                    onClick={() => handleNudge(0, -0.01)}
-                    className="p-1 rounded bg-stone-100 hover:bg-amber-100 border border-stone-200 text-stone-700 flex items-center justify-center transition"
-                    title="Nudge Up"
-                  >
-                    <ArrowUp size={12} />
-                  </button>
-                  <div />
-                  <button
-                    type="button"
-                    data-testid="dpad-left"
-                    onClick={() => handleNudge(-0.01, 0)}
-                    className="p-1 rounded bg-stone-100 hover:bg-amber-100 border border-stone-200 text-stone-700 flex items-center justify-center transition"
-                    title="Nudge Left"
-                  >
-                    <ArrowLeft size={12} />
-                  </button>
-                  <div className="flex items-center justify-center">
-                    <Move size={10} className="text-stone-400" />
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="dpad-right"
-                    onClick={() => handleNudge(0.01, 0)}
-                    className="p-1 rounded bg-stone-100 hover:bg-amber-100 border border-stone-200 text-stone-700 flex items-center justify-center transition"
-                    title="Nudge Right"
-                  >
-                    <ArrowRight size={12} />
-                  </button>
-                  <div />
-                  <button
-                    type="button"
-                    data-testid="dpad-down"
-                    onClick={() => handleNudge(0, 0.01)}
-                    className="p-1 rounded bg-stone-100 hover:bg-amber-100 border border-stone-200 text-stone-700 flex items-center justify-center transition"
-                    title="Nudge Down"
-                  >
-                    <ArrowDown size={12} />
-                  </button>
-                  <div />
-                </div>
-
-                {/* Alignment Helpers */}
-                <div className="flex flex-col gap-1.5 flex-1">
-                  <button
-                    type="button"
-                    data-testid="btn-center-horizontal"
-                    onClick={handleCenterHorizontal}
-                    className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 transition"
-                  >
-                    <AlignCenter size={12} />
-                    Center Horizontally
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="btn-center-vertical"
-                    onClick={handleCenterVertical}
-                    className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 transition"
-                  >
-                    <AlignCenter size={12} className="rotate-90" />
-                    Center Vertically
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Typography Controls for Text Layer */}
-            {selectedLayer.type === "text" && (
-              <div className="border-t border-stone-100 pt-3 space-y-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Inscription Content
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="input-text-inscription"
-                    value={selectedLayer.text}
-                    onChange={(e) => updateSelectedLayer({ text: e.target.value })}
-                    className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-semibold focus:border-amber-600 focus:outline-hidden"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Font Family
-                  </label>
-                  <select
-                    value={selectedLayer.fontFamily}
-                    onChange={(e) => updateSelectedLayer({ fontFamily: e.target.value })}
-                    className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs focus:border-amber-600 focus:outline-hidden"
-                  >
-                    {CURATED_FONTS.map((f) => (
-                      <option key={f.value} value={f.value}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Color Palette
-                  </label>
-                  <div className="flex items-center gap-2">
-                    {PRESET_COLORS.map((col) => (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => updateSelectedLayer({ fillColorHex: col })}
-                        className={`w-6 h-6 rounded-full border border-stone-300 shadow-2xs ${
-                          selectedLayer.fillColorHex === col ? "ring-2 ring-amber-600 ring-offset-1" : ""
-                        }`}
-                        style={{ backgroundColor: col }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Layer Order Controls */}
-            <div className="border-t border-stone-100 pt-3 flex items-center justify-between text-xs">
-              <span className="text-stone-500">Layer Stacking Order</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => moveLayer("down")}
-                  className="p-1 rounded border border-stone-200 hover:bg-stone-50 transition"
-                  title="Move Down"
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveLayer("up")}
-                  className="p-1 rounded border border-stone-200 hover:bg-stone-50 transition"
-                  title="Move Up"
-                >
-                  <ArrowUp size={13} />
-                </button>
-              </div>
-            </div>
           </div>
-        ) : (
-          <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-5 text-center text-xs text-stone-500">
-            <Sparkles size={24} className="mx-auto text-stone-300 mb-2" />
-            <p className="font-semibold text-stone-700">No Layer Selected</p>
-            <p className="mt-1">
-              Select any photo or text element on the machine front panel or from the layers list above to adjust position, size, and styling.
-            </p>
-          </div>
-        )}
-          </aside>
+
+          <button
+            type="button"
+            disabled={isExportingPrint || layers.length === 0}
+            onClick={async () => {
+              setIsExportingPrint(true);
+              try {
+                const res = await exportPrintReadyArtwork(layers, backgroundColor);
+                const a = document.createElement("a");
+                a.href = res.dataUrl;
+                a.download = `calvin-door-print-${res.widthPx}x${res.heightPx}-${res.dpi}dpi.png`;
+                a.click();
+              } catch {
+                setConflictWarning("Failed to export print-ready PNG.");
+              } finally {
+                setIsExportingPrint(false);
+              }
+            }}
+            className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-700 hover:border-[#C82026] hover:text-[#C82026] disabled:opacity-40 transition shadow-xs"
+            title="Export 300 DPI Print-Ready PNG"
+          >
+            {isExportingPrint ? "Exporting..." : "Export Print PNG"}
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-redo"
+            onClick={handleRedo}
+            disabled={!canRedo}
+            className="h-9 w-9 rounded-full border border-stone-200 bg-white text-stone-700 hover:border-[#C82026] hover:text-[#C82026] disabled:opacity-40 transition shadow-xs flex items-center justify-center"
+            title="Redo"
+          >
+            <Redo2 size={15} />
+          </button>
         </div>
+
+      </div>
+
+      </div>
+      </div>
+      </div>
       </div>
     </div>
   );

@@ -1,3 +1,5 @@
+import { DEFAULT_PERSONALISATION_MODEL } from "@/lib/3d/default-model-config";
+
 /**
  * CALVIN AATAMAKER — Customization Asset Storage & URL Resolution Utility
  * 
@@ -172,11 +174,11 @@ export function resolveCustomizationAssetUrl(
  */
 export function resolve3DModelGlbUrl(storagePathOrUrl?: string | null): string {
   if (!storagePathOrUrl || typeof storagePathOrUrl !== "string") {
-    return "/models/calvin-compact-01-prototype.glb";
+    return DEFAULT_PERSONALISATION_MODEL.glbPath;
   }
   const trimmed = storagePathOrUrl.trim();
   if (!trimmed) {
-    return "/models/calvin-compact-01-prototype.glb";
+    return DEFAULT_PERSONALISATION_MODEL.glbPath;
   }
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
     return trimmed;

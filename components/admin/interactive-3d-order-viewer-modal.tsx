@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { resolveCustomizationAssetUrl, isPermanentStoragePath } from "@/lib/3d/storage-assets";
+import { DEFAULT_PERSONALISATION_MODEL } from "@/lib/3d/default-model-config";
 import type { CanvasLayer, PhotoLayer, TextLayer } from "@/types/3d-model";
 
 const CANVAS_TEX_W = 1024;
@@ -429,7 +430,7 @@ export function Interactive3DOrderViewerModal({
     printTextureRef.current = printTexture;
 
     // 7. Load GLB Model & Customer Assets sequentially
-    const modelUrl = "/models/calvin-compact-01-prototype.glb";
+    const modelUrl = DEFAULT_PERSONALISATION_MODEL.glbPath;
     setStatus({
       stage: "loading_glb",
       message: "Loading Physical Prototype (CALVIN-COMPACT-01)...",
@@ -544,7 +545,7 @@ export function Interactive3DOrderViewerModal({
         if (isMountedRef.current && !isDisposed) {
           setStatus({
             stage: "error",
-            message: "Unable to load machine prototype geometry (/models/calvin-compact-01-prototype.glb).",
+            message: `Unable to load machine geometry (${DEFAULT_PERSONALISATION_MODEL.glbPath}).`,
             progressPercent: 0,
             error: String(err),
           });

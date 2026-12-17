@@ -21,6 +21,7 @@ import { supabase } from "@/lib/supabase/client";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { AssetIntakeDialog } from "@/components/admin/asset-intake-dialog";
+import { FrontDoorTemplatesManager } from "@/components/admin/front-door-templates-manager";
 import { Admin3DModelViewer } from "@/components/admin/admin-3d-model-viewer";
 import { resolve3DModelGlbUrl } from "@/lib/3d/storage-assets";
 import { validateGlbBuffer } from "@/lib/3d/glb-validator";
@@ -1624,6 +1625,11 @@ export default function AdminModelsPage() {
         manifest={currentIntakeManifest}
         onSaveManifest={handleSaveIntakeManifest}
       />
+
+      {/* Front Door Templates Section */}
+      <div className="rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xs">
+        <FrontDoorTemplatesManager />
+      </div>
     </div>
   );
 }

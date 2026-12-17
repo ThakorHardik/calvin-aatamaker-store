@@ -1,0 +1,20 @@
+{
+  "model": "calvin-aatamaker-product-v2-door-refined",
+  "version": "v2-door-refined",
+  "measurementStatus": "MODEL_DERIVED_PROVISIONAL",
+  "units": "mm",
+  "overallMachineDimensionsMm": {
+    "width": 400,
+    "depth": 500,
+    "height": 900
+  },
+  "printableAreaMm": {
+    "width": 360,
+    "height": 725
+  },
+  "defaultPrintDpi": 300,
+  "exportDimensionsPx": {
+    "width": 4252,
+    "height": 8563
+  }
+}

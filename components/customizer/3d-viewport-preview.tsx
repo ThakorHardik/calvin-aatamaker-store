@@ -14,11 +14,15 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { getShapeSvgPath } from "@/lib/customizer-shapes";
+import { DEFAULT_PERSONALISATION_MODEL } from "@/lib/3d/default-model-config";
 import type {
   Product3DModel,
   ProductPrintableSurface,
   CanvasLayer,
+  PhotoFrameLayer,
   PhotoLayer,
+  ShapeLayer,
   TextLayer,
 } from "@/types/3d-model";
 
@@ -87,8 +91,8 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     const ctx = cvs.getContext("2d");
     if (!ctx) return;
 
-    // Reset & fill base finish coat reflecting customer choice
-    let baseColor = "#18181C"; // default matte charcoal
+    // Reset & fill base printable surface (clean white matching 2D editor)
+    let baseColor = "#FFFFFF";
     if (finish === "teak_grain") baseColor = "#8B4513";
     else if (finish === "royal_walnut") baseColor = "#4A2E18";
     else if (finish === "brushed_brass") baseColor = "#C5A059";
@@ -149,6 +153,14 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
         const cachedImg = imageElementCache.current.get(effectiveUrl);
 
         if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+          ctx.beginPath();
+          ctx.rect(-lw / 2, -lh / 2, lw, lh);
+          ctx.clip();
+          const scale = photo.imageScale ?? 1;
+          const offX = ((photo.imageOffsetX ?? 0) / 100) * lw;
+          const offY = ((photo.imageOffsetY ?? 0) / 100) * lh;
+          ctx.translate(offX, offY);
+          ctx.scale(scale, scale);
           if (photo.crop) {
             const sx = Math.max(0, photo.crop.x * cachedImg.naturalWidth);
             const sy = Math.max(0, photo.crop.y * cachedImg.naturalHeight);
@@ -170,6 +182,46 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
             console.warn("Failed to load photo texture in 3D viewport preview:", effectiveUrl);
           };
           imageElementCache.current.set(effectiveUrl, img);
+        }
+      } else if (layer.type === "shape") {
+        const shape = layer as ShapeLayer;
+        const path2d = new Path2D(getShapeSvgPath(shape.shapeKind));
+        ctx.save();
+        ctx.translate(-lw / 2, -lh / 2);
+        ctx.scale(lw / 100, lh / 100);
+        ctx.fillStyle = shape.fillColorHex;
+        ctx.fill(path2d);
+        ctx.restore();
+      } else if (layer.type === "photo_frame") {
+        const frame = layer as PhotoFrameLayer;
+        if (frame.imageUrl) {
+          const effectiveUrl =
+            resolveCustomizationAssetUrl(frame.storagePath || frame.imageUrl) || frame.imageUrl;
+          const cachedImg = imageElementCache.current.get(effectiveUrl);
+          if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+            const path2d = new Path2D(getShapeSvgPath(frame.frameKind));
+            ctx.save();
+            ctx.translate(-lw / 2, -lh / 2);
+            ctx.scale(lw / 100, lh / 100);
+            ctx.clip(path2d);
+            const scale = frame.imageScale ?? 1;
+            const offX = frame.imageOffsetX ?? 0;
+            const offY = frame.imageOffsetY ?? 0;
+            ctx.translate(50 + offX, 50 + offY);
+            ctx.scale(scale, scale);
+            ctx.translate(-50, -50);
+            ctx.drawImage(cachedImg, 0, 0, 100, 100);
+            ctx.restore();
+          } else if (!cachedImg && effectiveUrl) {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.src = effectiveUrl;
+            img.onload = () => {
+              imageElementCache.current.set(effectiveUrl, img);
+              updateFrontSurfaceTexture();
+            };
+            imageElementCache.current.set(effectiveUrl, img);
+          }
         }
       } else if (layer.type === "text") {
         const textL = layer as TextLayer;
@@ -327,27 +379,14 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     const localOverride = process.env.NEXT_PUBLIC_LOCAL_GLB_OVERRIDE;
     const useLocalOverride =
       process.env.NODE_ENV === "development" &&
-      (localOverride === "/models/calvin-compact-01-refined-v2.glb" ||
-        localOverride === "/models/calvin-compact-01-refined-v3.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v4.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v5.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v6.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v6.1.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v7.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v8.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v9.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v10.glb" ||
-        localOverride === "/models/calvin-compact-01-photoreal-v11.glb");
+      (localOverride === "/models/calvin-aatamaker-product-v2-door-refined.glb" ||
+        localOverride === DEFAULT_PERSONALISATION_MODEL.glbPath);
 
-    const rawModelUrl = useLocalOverride
-      ? localOverride
-      : model?.glb_storage_path
-      ? resolve3DModelGlbUrl(model.glb_storage_path)
-      : "/models/calvin-compact-01-photoreal-v11.glb";
-
-    const modelUrl = rawModelUrl.includes("calvin-compact-01-prototype.glb")
-      ? "/models/calvin-compact-01-photoreal-v11.glb"
-      : rawModelUrl;
+    // Safe local code-level override: always use the approved refined V2 GLB
+    // without modifying production Supabase `product_3d_models` records.
+    const modelUrl = useLocalOverride
+      ? localOverride!
+      : DEFAULT_PERSONALISATION_MODEL.glbPath;
 
     setLoadingModel(true);
     setLoadError(null);
@@ -498,14 +537,14 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     const root = modelRootRef.current;
     if (!root) return;
     const FINISH_PALETTE: Record<string, { color: number; roughness: number; metalness: number }> = {
-      matte_black: { color: 0x222426, roughness: 0.62, metalness: 0.15 },
+      matte_black: { color: 0xf4f4f2, roughness: 0.42, metalness: 0.05 },
       warm_teak: { color: 0x7c5333, roughness: 0.52, metalness: 0.08 },
       brushed_brass: { color: 0xb18d60, roughness: 0.30, metalness: 0.85 },
       olive_porcelain: { color: 0x414d43, roughness: 0.42, metalness: 0.10 },
       warm_porcelain: { color: 0xe9e2d6, roughness: 0.38, metalness: 0.06 },
     };
     const spec = FINISH_PALETTE[finish || "matte_black"] || FINISH_PALETTE.matte_black;
-    const EXTERIOR_MESHES = new Set(["Cabinet_Body", "Front_Door_Frame", "Top_Hopper_Lid"]);
+    const EXTERIOR_MESHES = new Set(["Cabinet_Body", "Front_Door_Frame", "Top_Lid", "Left_Wing_Panel"]);
     root.traverse((child) => {
       if (!(child as THREE.Mesh).isMesh) return;
       const mesh = child as THREE.Mesh;

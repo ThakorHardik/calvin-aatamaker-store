@@ -31,10 +31,21 @@ import {
 
 import { EditorCanvas } from "@/components/customizer/2d-editor-canvas";
 import { ViewportPreview, type ViewportPreviewHandle } from "@/components/customizer/3d-viewport-preview";
+import {
+  StudioToolbarPanel,
+  type StudioTemplateItem,
+  type StudioToolKey,
+} from "@/components/customizer/studio-toolbar-panel";
+import { PHOTO_FRAME_OPTIONS, SOLID_SHAPE_OPTIONS } from "@/lib/customizer-shapes";
 import type {
   CanvasLayer,
   TextLayer,
   PhotoLayer,
+  ShapeLayer,
+  PhotoFrameLayer,
+  SolidShapeKind,
+  PhotoFrameKind,
+  FrontDoorTemplate,
   Product3DModel,
   ProductPrintableSurface,
 } from "@/types/3d-model";
@@ -385,6 +396,9 @@ function PersonalizationStudioContent() {
   // Stepper State (Guided 4-Step Customer Journey)
   const [currentStep, setCurrentStep] = useState<CustomizationStep>("options");
   const [visualStageMode, setVisualStageMode] = useState<"3d" | "2d" | "photos">("2d");
+  const [activeStudioTool, setActiveStudioTool] = useState<StudioToolKey | null>(null);
+  const [selectedStudioLayerId, setSelectedStudioLayerId] = useState<string | null>(null);
+  const [studioBgColor, setStudioBgColor] = useState<string>("#FFFFFF");
 
   // 3D Model & Printable Surface State
   const [modelProfile, setModelProfile] = useState<Product3DModel | null>(null);
@@ -1450,7 +1464,7 @@ function PersonalizationStudioContent() {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl w-full px-4 sm:px-6 py-4 sm:py-6 flex-1">
+      <main className="mx-auto max-w-[1440px] w-full px-4 sm:px-6 py-4 sm:py-6 flex-1">
         {/* Navigation Breadcrumb & Utility Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-200">
           <div className="flex items-center gap-2.5">
@@ -1490,55 +1504,6 @@ function PersonalizationStudioContent() {
         </div>
 
         {/* ========================================================================= */}
-        {/* GUIDED CUSTOMER JOURNEY STEPPER BAR                                       */}
-        {/* ========================================================================= */}
-        <div className="mt-4 bg-white rounded-2xl border border-stone-200/80 p-3 sm:p-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-            {steps.map((step, idx) => {
-              const isActive = currentStep === step.id;
-              const isPast =
-                steps.findIndex((s) => s.id === currentStep) > idx;
-
-              return (
-                <button
-                  key={step.id}
-                  type="button"
-                  onClick={() => setCurrentStep(step.id)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition text-left shrink-0 sm:flex-1 ${isActive
-                    ? "bg-amber-50/80 border border-amber-500/40 shadow-xs"
-                    : isPast
-                      ? "hover:bg-stone-50 text-stone-700"
-                      : "opacity-65 hover:opacity-100 text-stone-500"
-                    }`}
-                >
-                  <span
-                    className={`h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold transition shrink-0 ${isActive
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : isPast
-                        ? "bg-stone-900 text-white"
-                        : "bg-stone-100 text-stone-500 border border-stone-200"
-                      }`}
-                  >
-                    {isPast ? <Check size={14} strokeWidth={2.5} /> : step.stepNumber}
-                  </span>
-                  <div className="min-w-0">
-                    <span className="block text-xs font-bold truncate text-stone-900">
-                      {step.title}
-                    </span>
-                    <span className="hidden md:block text-[10px] text-stone-500 truncate">
-                      {step.subtitle}
-                    </span>
-                  </div>
-                  {idx < steps.length - 1 && (
-                    <ChevronRight size={14} className="text-stone-300 ml-auto hidden sm:block shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
         {/* MAIN WORKSPACE GRID                                                       */}
         {/* ========================================================================= */}
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -1547,108 +1512,284 @@ function PersonalizationStudioContent() {
           {/* ----------------------------------------------------------------------- */}
           <section className="lg:col-span-7 xl:col-span-7 space-y-4 lg:sticky lg:top-24">
             <div className="rounded-2xl border border-stone-200 bg-white p-3 sm:p-4 shadow-sm">
-              {/* Stage Top Bar: Mode Toggles */}
-              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-                <div className="flex items-center gap-1.5">
-                  {/* Two-Step Sequential Progress Indicator */}
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVisualStageMode("2d");
-                        if (currentStep !== "personalise") setCurrentStep("personalise");
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold tracking-wide transition ${
-                        visualStageMode === "2d"
-                          ? "bg-[#414D43] text-white shadow-xs ring-1 ring-[#B18D60]/50"
-                          : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
-                      }`}
-                    >
-                      <span className={visualStageMode === "2d" ? "text-[#B18D60]" : "text-[#8A6D46]"}>01</span>
-                      <span className="hidden xs:inline">—</span>
-                      <span>CUSTOMIZE YOUR DOOR</span>
-                    </button>
-
-                    <span className="text-[#B18D60] text-xs font-bold select-none" aria-hidden="true">→</span>
-
-                    <button
-                      type="button"
-                      onClick={() => setVisualStageMode("3d")}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold tracking-wide transition ${
-                        visualStageMode === "3d"
-                          ? "bg-[#414D43] text-white shadow-xs ring-1 ring-[#B18D60]/50"
-                          : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
-                      }`}
-                    >
-                      <span className={visualStageMode === "3d" ? "text-[#B18D60]" : "text-[#8A6D46]"}>02</span>
-                      <span className="hidden xs:inline">—</span>
-                      <span>3D PREVIEW</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {canvasLayers.filter((l) => l.visible).length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                      <Layers size={11} className="text-amber-600" />
-                      {canvasLayers.filter((l) => l.visible).length} artwork layer(s)
-                    </span>
-                  )}
-                  {surfaceProfile && (
-                    <span className="hidden sm:inline-block text-[10px] font-mono font-semibold text-stone-500">
-                      {surfaceProfile.physical_width_mm}×{surfaceProfile.physical_height_mm} mm
-                    </span>
-                  )}
-                </div>
-              </div>
-
               {/* Viewport: 2D Editor Canvas */}
               {visualStageMode === "2d" && (
-                <div className="mt-3">
-                  <div className="mb-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-950 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Sparkles size={13} className="text-amber-600 shrink-0" />
-                      Add text or photos below. Everything syncs to the 3D model automatically.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setVisualStageMode("3d")}
-                      className="px-2 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 transition shrink-0"
-                    >
-                      Peek 3D →
-                    </button>
+                <div className="mt-3 flex flex-col-reverse lg:flex-row gap-4 items-stretch lg:items-start">
+                  <div className="w-full lg:w-auto shrink-0">
+                    <StudioToolbarPanel
+                      activeTool={activeStudioTool}
+                      onSelectTool={setActiveStudioTool}
+                      layers={canvasLayers}
+                      selectedLayerId={selectedStudioLayerId}
+                      onSelectLayer={setSelectedStudioLayerId}
+                      onMoveLayer={(id, dir) => {
+                        const idx = canvasLayers.findIndex((l) => l.id === id);
+                        const target = idx + dir;
+                        if (idx < 0 || target < 0 || target >= canvasLayers.length) return;
+                        const next = [...canvasLayers];
+                        [next[idx], next[target]] = [next[target], next[idx]];
+                        setCanvasLayers(next.map((l, i) => ({ ...l, zIndex: i + 1 })));
+                      }}
+                      onToggleLayerVisibility={(id) =>
+                        setCanvasLayers(
+                          canvasLayers.map((l) =>
+                            l.id === id ? { ...l, visible: l.visible === false ? true : false } : l
+                          )
+                        )
+                      }
+                      onToggleLayerLock={(id) =>
+                        setCanvasLayers(
+                          canvasLayers.map((l) =>
+                            l.id === id ? { ...l, locked: !l.locked } : l
+                          )
+                        )
+                      }
+                      onDuplicateLayer={(id) => {
+                        const src = canvasLayers.find((l) => l.id === id);
+                        if (!src) return;
+                        const copy: CanvasLayer = {
+                          ...src,
+                          id: `${src.id}-copy-${Date.now()}`,
+                          name: `${src.name || src.type} Copy`,
+                          x: Math.min(0.9, src.x + 0.04),
+                          y: Math.min(0.9, src.y + 0.04),
+                          zIndex: canvasLayers.length + 1,
+                        };
+                        setCanvasLayers([...canvasLayers, copy]);
+                        setSelectedStudioLayerId(copy.id);
+                      }}
+                      onDeleteLayer={(id) =>
+                        setCanvasLayers(canvasLayers.filter((l) => l.id !== id))
+                      }
+                      onUploadImage={(file) => {
+                        const url = URL.createObjectURL(file);
+                        const selectedFrame = canvasLayers.find(
+                          (l): l is PhotoFrameLayer =>
+                            l.id === selectedStudioLayerId && l.type === "photo_frame",
+                        );
+                        if (selectedFrame) {
+                          setCanvasLayers(
+                            canvasLayers.map((l) =>
+                              l.id === selectedFrame.id
+                                ? {
+                                    ...selectedFrame,
+                                    imageUrl: url,
+                                    originalFilename: file.name,
+                                    mimeType: file.type,
+                                    fileSizeBytes: file.size,
+                                    imageOffsetX: 0,
+                                    imageOffsetY: 0,
+                                    imageScale: 1,
+                                  }
+                                : l,
+                            ),
+                          );
+                          return;
+                        }
+                        const layer: PhotoLayer = {
+                          id: `photo-${Date.now()}`,
+                          type: "photo",
+                          name: file.name,
+                          imageUrl: url,
+                          x: 0.2,
+                          y: 0.25,
+                          width: 0.6,
+                          height: 0.4,
+                          sourceWidthPx: 1000,
+                          sourceHeightPx: 1000,
+                          rotationDeg: 0,
+                          opacity: 1,
+                          visible: true,
+                          locked: false,
+                          zIndex: canvasLayers.length + 1,
+                        };
+                        setCanvasLayers([...canvasLayers, layer]);
+                        setSelectedStudioLayerId(layer.id);
+                      }}
+                      onAddText={(text, color) => {
+                        if (!text.trim()) return;
+                        const layer: TextLayer = {
+                          id: `text-${Date.now()}`,
+                          type: "text",
+                          name: text.trim().slice(0, 20),
+                          text: text.trim(),
+                          fontFamily: "Playfair Display",
+                          fontSizePt: 32,
+                          fontWeight: "bold",
+                          fillColorHex: color,
+                          textAlign: "center",
+                          x: 0.15,
+                          y: 0.45,
+                          width: 0.7,
+                          height: 0.12,
+                          rotationDeg: 0,
+                          opacity: 1,
+                          visible: true,
+                          locked: false,
+                          zIndex: canvasLayers.length + 1,
+                        };
+                        setCanvasLayers([...canvasLayers, layer]);
+                        setSelectedStudioLayerId(layer.id);
+                      }}
+                      onUpdateTextLayer={(id, updates) => {
+                        setCanvasLayers((prev) =>
+                          prev.map((l) =>
+                            l.id === id && l.type === "text"
+                              ? {
+                                  ...l,
+                                  ...(updates.text !== undefined
+                                    ? {
+                                        text: updates.text,
+                                        name: updates.text.trim().slice(0, 20) || l.name,
+                                      }
+                                    : {}),
+                                  ...(updates.fillColorHex !== undefined
+                                    ? { fillColorHex: updates.fillColorHex }
+                                    : {}),
+                                }
+                              : l,
+                          ),
+                        );
+                      }}
+                      onAddShape={(shapeKind: SolidShapeKind) => {
+                        const shapeOption = SOLID_SHAPE_OPTIONS.find((s) => s.id === shapeKind);
+                        const baseLabel = shapeOption?.label ?? shapeKind;
+                        const existingCount = canvasLayers.filter(
+                          (l) => l.type === "shape" && l.shapeKind === shapeKind,
+                        ).length;
+                        const isOval = shapeKind === "oval";
+                        const layer: ShapeLayer = {
+                          id: `shape-${Date.now()}`,
+                          type: "shape",
+                          name: `${baseLabel} ${existingCount + 1}`,
+                          shapeKind,
+                          fillColorHex: "#414D43",
+                          x: 0.32,
+                          y: 0.36,
+                          width: isOval ? 0.36 : 0.32,
+                          height: isOval ? 0.16 : 0.2,
+                          rotationDeg: 0,
+                          opacity: 1,
+                          visible: true,
+                          locked: false,
+                          zIndex: canvasLayers.length + 1,
+                        };
+                        setCanvasLayers([...canvasLayers, layer]);
+                        setSelectedStudioLayerId(layer.id);
+                      }}
+                      onAddPhotoFrame={(frameKind: PhotoFrameKind) => {
+                        const frameOption = PHOTO_FRAME_OPTIONS.find((f) => f.id === frameKind);
+                        const existingCount = canvasLayers.filter(
+                          (l) => l.type === "photo_frame",
+                        ).length;
+                        const isLandscape =
+                          frameKind === "landscape_rect" || frameKind === "rounded_rect";
+                        const isPortrait = frameKind === "portrait_rect";
+                        const width = isLandscape ? 0.56 : isPortrait ? 0.36 : 0.44;
+                        const height = isLandscape ? 0.24 : isPortrait ? 0.34 : 0.27;
+                        const layer: PhotoFrameLayer = {
+                          id: `frame-${Date.now()}`,
+                          type: "photo_frame",
+                          name: `Photo Frame ${existingCount + 1}${frameOption ? ` (${frameOption.label})` : ""}`,
+                          frameKind,
+                          imageOffsetX: 0,
+                          imageOffsetY: 0,
+                          imageScale: 1,
+                          x: (1 - width) / 2,
+                          y: 0.34,
+                          width,
+                          height,
+                          rotationDeg: 0,
+                          opacity: 1,
+                          visible: true,
+                          locked: false,
+                          zIndex: canvasLayers.length + 1,
+                        };
+                        setCanvasLayers([...canvasLayers, layer]);
+                        setSelectedStudioLayerId(layer.id);
+                      }}
+                      backgroundColor={studioBgColor}
+                      onChangeBackground={setStudioBgColor}
+                      onApplyTemplate={(tpl: FrontDoorTemplate | StudioTemplateItem | null) => {
+                        if (!tpl) {
+                          setCanvasLayers([]);
+                          setStudioBgColor("#FFFFFF");
+                          return;
+                        }
+                        if ("layers" in tpl) {
+                          setStudioBgColor(tpl.background_color || "#FFFFFF");
+                          const cloned = (tpl.layers || []).map((l, idx) => ({
+                            ...l,
+                            id: `tpl-${Date.now()}-${idx}`,
+                          }));
+                          setCanvasLayers(cloned);
+                          const firstEditable = cloned.find((l) => !l.locked);
+                          setSelectedStudioLayerId(firstEditable?.id ?? null);
+                          return;
+                        }
+                        setStudioBgColor(tpl.backgroundColor);
+                        const tplLayer: TextLayer = {
+                          id: `tpl-text-${Date.now()}`,
+                          type: "text",
+                          name: tpl.name,
+                          text: tpl.previewText,
+                          fontFamily: "Playfair Display",
+                          fontSizePt: 34,
+                          fontWeight: "bold",
+                          fillColorHex: tpl.textColor,
+                          textAlign: "center",
+                          x: 0.1,
+                          y: 0.45,
+                          width: 0.8,
+                          height: 0.14,
+                          rotationDeg: 0,
+                          opacity: 1,
+                          visible: true,
+                          locked: false,
+                          zIndex: 1,
+                        };
+                        setCanvasLayers([tplLayer]);
+                        setSelectedStudioLayerId(tplLayer.id);
+                      }}
+                    />
                   </div>
-                  <EditorCanvas
-                    surfaceWidthMm={surfaceProfile?.physical_width_mm || 380}
-                    surfaceHeightMm={surfaceProfile?.physical_height_mm || 620}
-                    safeMarginsMm={surfaceProfile?.safe_margins_mm || { top: 15, bottom: 25, left: 15, right: 15, bleed: 3 }}
-                    branding={surfaceProfile?.fixed_branding || {
-                      enabled: true,
-                      locked: true,
-                      brand_text: "CALVIN",
-                      position: "top_center",
-                      offset_x_mm: 0,
-                      offset_y_mm: 35,
-                      width_mm: 120,
-                      height_mm: 30,
-                    }}
-                    initialLayers={canvasLayers}
-                    onLayersChange={setCanvasLayers}
-                  />
 
-                  <div className="mt-4 pt-4 border-t border-[#EAE3D8] flex justify-end">
-                    <button
-                      type="button"
-                      data-testid="continue-to-3d-btn"
-                      onClick={() => {
-                        setVisualStageMode("3d");
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                  <div className="flex-1 min-w-0 w-full">
+                    <EditorCanvas
+                      surfaceWidthMm={surfaceProfile?.physical_width_mm || 380}
+                      surfaceHeightMm={surfaceProfile?.physical_height_mm || 620}
+                      backgroundColor={studioBgColor}
+                      safeMarginsMm={surfaceProfile?.safe_margins_mm || { top: 15, bottom: 25, left: 15, right: 15, bleed: 3 }}
+                      branding={surfaceProfile?.fixed_branding || {
+                        enabled: true,
+                        locked: true,
+                        brand_text: "CALVIN",
+                        position: "top_center",
+                        offset_x_mm: 0,
+                        offset_y_mm: 35,
+                        width_mm: 120,
+                        height_mm: 30,
+                      }}
+                      initialLayers={canvasLayers}
+                      onLayersChange={setCanvasLayers}
+                      selectedLayerId={selectedStudioLayerId}
+                      onSelectLayer={setSelectedStudioLayerId}
+                    />
+
+                    <div className="mt-4 pt-4 border-t border-[#EAE3D8] flex justify-end">
+                      <button
+                        type="button"
+                        data-testid="continue-to-3d-btn"
+                        onClick={() => {
+                          setVisualStageMode("3d");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
                       }}
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#414D43] hover:bg-[#333D35] text-white px-5 py-3 text-sm font-semibold shadow-sm border border-[#B18D60]/40 transition cursor-pointer"
                     >
                       <span>Continue to 3D Preview</span>
                       <span className="text-[#B18D60]" aria-hidden="true">→</span>
                     </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1775,14 +1916,40 @@ function PersonalizationStudioContent() {
                   </span>
                 </div>
               )}
+              {/* Compact Step 01 / Step 02 Studio Switcher */}
+              <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVisualStageMode("2d")}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
+                    visualStageMode === "2d"
+                      ? "bg-[#414D43] text-white shadow-xs"
+                      : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
+                  }`}
+                >
+                  <span>01 — Customize Your Door</span>
+                </button>
+                <span className="text-[#B18D60] text-xs font-bold select-none" aria-hidden="true">→</span>
+                <button
+                  type="button"
+                  onClick={() => setVisualStageMode("3d")}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
+                    visualStageMode === "3d"
+                      ? "bg-[#414D43] text-white shadow-xs"
+                      : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
+                  }`}
+                >
+                  <span>02 — 3D Preview</span>
+                </button>
+              </div>
             </div>
           </section>
 
           {/* ----------------------------------------------------------------------- */}
           {/* RIGHT COLUMN: GUIDED STEP-BY-STEP CUSTOMIZATION CONTROLS                */}
           {/* ----------------------------------------------------------------------- */}
-          <section className="lg:col-span-5 xl:col-span-5 space-y-6">
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+          <section className="lg:col-span-5 xl:col-span-5">
+            <div className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
               {/* Product Header & Live Price */}
               <div className="border-b border-stone-100 pb-4">
                 <div className="flex items-center justify-between">
@@ -1940,30 +2107,6 @@ function PersonalizationStudioContent() {
                   ))}
 
                   {/* Step Navigation Actions */}
-                  <div className="pt-4 border-t border-stone-100 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentStep("personalise");
-                        setVisualStageMode("2d");
-                      }}
-                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 py-3 px-4 text-xs font-bold text-white shadow-xs transition"
-                    >
-                      <span>Continue to Door Artwork</span>
-                      <ArrowRight size={14} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentStep("preview");
-                        setVisualStageMode("3d");
-                      }}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 py-2.5 px-4 text-xs font-semibold text-stone-600 transition"
-                    >
-                      <span>Skip Artwork & View 3D Model</span>
-                    </button>
-                  </div>
                 </div>
               )}
 
@@ -2318,6 +2461,70 @@ function PersonalizationStudioContent() {
                       </button>
                     </div>
                   </div>
+                </div>
+              )}
+              {currentStep !== "review" && (
+                <div className="border-t border-stone-100 pt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-stone-700">Quantity</span>
+                    <div className="inline-flex items-center rounded-xl border border-stone-200 bg-stone-50">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        className="px-3 py-1.5 text-sm font-bold text-stone-700 hover:text-stone-900"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[32px] text-center text-xs font-bold text-stone-900">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => q + 1)}
+                        className="px-3 py-1.5 text-sm font-bold text-stone-700 hover:text-stone-900"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!isAvailable || addingToCart || buyingNow}
+                    onClick={() => executeAddToCartOrBuyNow(false)}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-700 py-3.5 px-6 text-sm font-bold text-white shadow-sm hover:bg-red-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {addingToCart ? (
+                      <>
+                        <LoaderCircle size={17} className="animate-spin" />
+                        <span>Saving Custom Order Snapshot…</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag size={17} />
+                        <span>Add to Cart · {formatINR(finalUnitPrice * quantity)}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isAvailable || addingToCart || buyingNow}
+                    onClick={() => executeAddToCartOrBuyNow(true)}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-stone-900 bg-white py-3 px-6 text-sm font-bold text-stone-900 shadow-sm hover:bg-stone-900 hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {buyingNow ? (
+                      <>
+                        <LoaderCircle size={17} className="animate-spin" />
+                        <span>Proceeding to Checkout…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap size={17} />
+                        <span>Buy Now (Instant Checkout)</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               )}
             </div>

@@ -120,7 +120,15 @@ export interface ProductPrintableSurface {
 // Canonical 2D Canvas Layer Model (Normalized 0..1 Coordinate System)
 // -----------------------------------------------------------------------------
 
-export type LayerType = "photo" | "text" | "locked_branding" | "cutout_mask";
+export type LayerType = "photo" | "text" | "shape" | "photo_frame" | "locked_branding" | "cutout_mask";
+
+export interface LayerPermissions {
+  canEditText?: boolean;
+  canReplaceImage?: boolean;
+  canMove?: boolean;
+  canResize?: boolean;
+  canRotate?: boolean;
+}
 
 export interface BaseLayer {
   id: string;
@@ -136,6 +144,8 @@ export interface BaseLayer {
   width: number;
   height: number;
   rotationDeg: number;
+  /** Optional per-element customer editing permissions (used by admin templates) */
+  permissions?: LayerPermissions;
 }
 
 export interface PhotoLayer extends BaseLayer {
@@ -148,6 +158,9 @@ export interface PhotoLayer extends BaseLayer {
   assetId?: string;
   sourceWidthPx: number;
   sourceHeightPx: number;
+  imageScale?: number;
+  imageOffsetX?: number;
+  imageOffsetY?: number;
   filterPreset?: "none" | "warm" | "grayscale" | "sepia";
   /** Normalized crop coordinates (0..1 relative to source image) */
   crop?: {
@@ -170,6 +183,58 @@ export interface TextLayer extends BaseLayer {
   curveRadius?: number;
 }
 
+export type SolidShapeKind =
+  | "square"
+  | "rounded_square"
+  | "circle"
+  | "triangle"
+  | "diamond"
+  | "pentagon"
+  | "hexagon"
+  | "star"
+  | "heart"
+  | "arrow"
+  | "plus"
+  | "oval";
+
+export type PhotoFrameKind =
+  | "landscape_rect"
+  | "portrait_rect"
+  | "rounded_rect"
+  | "square"
+  | "circle"
+  | "triangle"
+  | "diamond"
+  | "pentagon"
+  | "hexagon"
+  | "star"
+  | "heart";
+
+export interface ShapeLayer extends BaseLayer {
+  type: "shape";
+  shapeKind: SolidShapeKind;
+  fillColorHex: string;
+  strokeColorHex?: string;
+  strokeWidthPx?: number;
+}
+
+export interface PhotoFrameLayer extends BaseLayer {
+  type: "photo_frame";
+  frameKind: PhotoFrameKind;
+  imageUrl?: string;
+  storagePath?: string;
+  originalFilename?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  sourceWidthPx?: number;
+  sourceHeightPx?: number;
+  /** Photo repositioning inside the frame (0 = centered) */
+  imageOffsetX?: number;
+  imageOffsetY?: number;
+  /** Zoom/scale factor (>= 1) */
+  imageScale?: number;
+}
+
 export interface LockedBrandingLayer extends BaseLayer {
   type: "locked_branding";
   brandText: string;
@@ -181,7 +246,27 @@ export interface CutoutMaskLayer extends BaseLayer {
   cutoutType: "handle" | "hinge" | "display" | "latch";
 }
 
-export type CanvasLayer = PhotoLayer | TextLayer | LockedBrandingLayer | CutoutMaskLayer;
+export type CanvasLayer =
+  | PhotoLayer
+  | TextLayer
+  | ShapeLayer
+  | PhotoFrameLayer
+  | LockedBrandingLayer
+  | CutoutMaskLayer;
+
+export interface FrontDoorTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  thumbnail_url: string | null;
+  status: "draft" | "published";
+  sort_order: number;
+  background_color: string;
+  layers: CanvasLayer[];
+  created_at: string;
+  updated_at: string;
+}
 
 export interface CanonicalDesignDocument {
   version: 1;
