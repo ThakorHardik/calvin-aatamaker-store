@@ -49,8 +49,6 @@ import { resolveCustomizationAssetUrl, getOrCreateGuestToken } from "@/lib/3d/st
 import { saveLocalArtworkBlob } from "@/lib/3d/artwork-cache";
 import { calculateEffectiveDpi, exportPrintReadyArtwork } from "@/lib/3d/print-export";
 
-import doorSpec from "@/public/door-master/calvin-door-print-spec-v3.json";
-
 interface EditorCanvasProps {
   surfaceWidthMm: number;
   surfaceHeightMm: number;
