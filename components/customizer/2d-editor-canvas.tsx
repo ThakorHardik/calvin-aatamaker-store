@@ -596,6 +596,12 @@ export function EditorCanvas({
     if (mode === "rotate" && selectedLayer.permissions?.canRotate === false) return;
     if (mode.startsWith("resize") && selectedLayer.permissions?.canResize === false) return;
 
+    const activePointerId = e.pointerId;
+    const captureTarget = e.currentTarget as HTMLElement;
+    try {
+      captureTarget.setPointerCapture?.(activePointerId);
+    } catch {}
+
     const boardRect = containerRef.current.getBoundingClientRect();
     const layerScreenCenterX = boardRect.left + (selectedLayer.x + selectedLayer.width / 2) * boardRect.width;
     const layerScreenCenterY = boardRect.top + (selectedLayer.y + selectedLayer.height / 2) * boardRect.height;
@@ -733,9 +739,17 @@ export function EditorCanvas({
       });
     };
 
-    const handlePointerUp = () => {
+    const handlePointerUp = (upEv?: PointerEvent) => {
+      if (upEv && upEv.pointerId !== activePointerId) return;
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+      window.removeEventListener("lostpointercapture", handlePointerUp);
+      try {
+        if (captureTarget.hasPointerCapture?.(activePointerId)) {
+          captureTarget.releasePointerCapture(activePointerId);
+        }
+      } catch {}
       dragRef.current = null;
 
       // Commit transformed state to undo/redo history
@@ -762,6 +776,8 @@ export function EditorCanvas({
 
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    window.addEventListener("lostpointercapture", handlePointerUp);
   };
 
   // ---------------------------------------------------------------------------
@@ -1075,7 +1091,7 @@ export function EditorCanvas({
                     setSelectedLayerId(layer.id);
                     handlePointerDownTransform("move", e);
                   }}
-                  className={`absolute group cursor-move select-none transition-shadow ${
+                  className={`absolute group cursor-move select-none touch-none transition-shadow ${
                     isSelected ? "z-40" : "hover:ring-1 hover:ring-amber-500/50"
                   }`}
                   style={{
@@ -1546,6 +1562,75 @@ export function EditorCanvas({
             )}
           </div>
         </div>
+
+        {/* One-Handed Mobile Quick Controls for Selected Layer */}
+        {selectedLayer && (
+          <div className="mt-2 w-full max-w-md rounded-2xl border border-[#E8E2D9] bg-white p-2.5 shadow-xs md:hidden space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#242424] truncate">
+                {selectedLayer.name}
+              </span>
+              <span className="text-[10px] text-[#78716C] shrink-0">
+                Drag to move • Pull corner to resize
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-semibold text-stone-600 shrink-0">Size</span>
+              <input
+                type="range"
+                min={0.15}
+                max={2}
+                step={0.05}
+                disabled={selectedLayer.locked}
+                value={selectedLayer.width}
+                onChange={(e) => {
+                  const nextW = Number(e.target.value);
+                  const ratio = selectedLayer.width / (selectedLayer.height || 1);
+                  updateSelectedLayer({
+                    width: nextW,
+                    height: selectedLayer.type === "photo" ? nextW / ratio : selectedLayer.height,
+                  });
+                }}
+                className="flex-1 accent-[#C82026]"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                disabled={selectedLayer.locked}
+                onClick={() => updateSelectedLayer({ rotationDeg: (selectedLayer.rotationDeg || 0) - 15 })}
+                className="flex-1 rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 disabled:opacity-40"
+              >
+                ↺ -15°
+              </button>
+              <button
+                type="button"
+                disabled={selectedLayer.locked}
+                onClick={() => updateSelectedLayer({ rotationDeg: (selectedLayer.rotationDeg || 0) + 15 })}
+                className="flex-1 rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 disabled:opacity-40"
+              >
+                ↻ +15°
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSelectedLayer({ locked: !selectedLayer.locked })}
+                className="flex-1 rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700"
+              >
+                {selectedLayer.locked ? "Unlock" : "Lock"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateLayers(layers.filter((l) => l.id !== selectedLayer.id));
+                  setSelectedLayerId(null);
+                }}
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-semibold text-red-700"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Floating Undo (Left) & Redo (Right) + Bottom Zoom/Export Toolbar */}
         <div className="mt-2 flex items-center justify-center gap-3">
