@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 755" width="440mm" height="755mm">
+  <!-- V3: Smooth cubic Bezier door outline & upper recessed finger-pull (1 unit = 1 mm) -->
+  <g id="door-outer-shape">
+    <path
+      d="M 4 0 L 436 0 C 438.2 0 440 1.8 440 4 L 440 749 C 440 752.3 437.3 755 434 755 L 6 755 C 2.7 755 0 752.3 0 749 L 0 4 C 0 1.8 1.8 0 4 0 Z"
+      fill="#111114"
+      stroke="#2C2C32"
+      stroke-width="2"
+    />
+  </g>
+
+  <g id="door-borders">
+    <path
+      d="M 7 4 L 433 4 C 434.7 4 436 5.3 436 7 L 436 746 C 436 748.8 433.8 751 431 751 L 9 751 C 6.2 751 4 748.8 4 746 L 4 7 C 4 5.3 5.3 4 7 4 Z"
+      fill="none"
+      stroke="#3F3F46"
+      stroke-width="1"
+    />
+  </g>
+
+  <g id="upper-recessed-opening">
+    <!-- Smooth cubic Bezier elongated finger-pull recess -->
+    <path
+      d="M 52 4 C 66 4 74 10 82 22 C 88 31 94 36 106 36 L 334 36 C 346 36 352 31 358 22 C 366 10 374 4 388 4 Z"
+      fill="#070709"
+      stroke="#27272A"
+      stroke-width="1.2"
+    />
+    <path
+      d="M 96 33 L 344 33"
+      fill="none"
+      stroke="#3F3F46"
+      stroke-width="0.8"
+    />
+  </g>
+
+  <g id="printable-area">
+    <rect x="12" y="48" width="416" height="695" rx="3" fill="none" stroke="#22C55E" stroke-width="1.5" stroke-dasharray="6 4" />
+  </g>
+
+  <g id="safe-margins">
+    <rect x="20" y="56" width="400" height="679" rx="2" fill="none" stroke="#38BDF8" stroke-width="0.8" stroke-dasharray="3 3" />
+  </g>
+
+  <g id="protected-regions">
+    <rect x="315" y="64" width="100" height="44" rx="4" fill="#C82026" fill-opacity="0.15" stroke="#C82026" stroke-width="1.5" stroke-dasharray="4 3" />
+  </g>
+
+  <g id="calvin-logo-layer">
+    <image href="/images/calvin-aatamaker-logo.png" x="320" y="68" width="90" height="36" preserveAspectRatio="xMidYMid meet" />
+  </g>
+</svg>
