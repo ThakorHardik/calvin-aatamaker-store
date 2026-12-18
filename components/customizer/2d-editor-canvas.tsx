@@ -328,6 +328,8 @@ export function EditorCanvas({
     aspectRatio: number;
     centerScreenX: number;
     centerScreenY: number;
+    boardWidth: number;
+    boardHeight: number;
   } | null>(null);
 
   // Sync history state
@@ -619,15 +621,17 @@ export function EditorCanvas({
       aspectRatio,
       centerScreenX: layerScreenCenterX,
       centerScreenY: layerScreenCenterY,
+      boardWidth: boardRect.width || 1,
+      boardHeight: boardRect.height || 1,
     };
 
     const handlePointerMove = (moveEv: PointerEvent) => {
+      if (moveEv.pointerId !== activePointerId) return;
       const drag = dragRef.current;
-      if (!drag || !containerRef.current || !selectedLayerId) return;
+      if (!drag || !selectedLayerId) return;
 
-      const rect = containerRef.current.getBoundingClientRect();
-      const normDeltaX = (moveEv.clientX - drag.startX) / rect.width;
-      const normDeltaY = (moveEv.clientY - drag.startY) / rect.height;
+      const normDeltaX = (moveEv.clientX - drag.startX) / drag.boardWidth;
+      const normDeltaY = (moveEv.clientY - drag.startY) / drag.boardHeight;
 
       let nextX = drag.layerInitX;
       let nextY = drag.layerInitY;
