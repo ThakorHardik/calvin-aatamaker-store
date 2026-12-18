@@ -1037,7 +1037,7 @@ export function EditorCanvas({
               data-testid="official-calvin-logo"
               src="/images/calvin-aatamaker-logo.png"
               alt="CALVIN"
-              className="pointer-events-none select-none absolute right-[11.5%] top-[11.8%] z-30 w-[18.75%] h-auto object-contain rounded-[2px] shadow-xs"
+              className="pointer-events-none select-none absolute right-[10.25%] top-[11.2%] z-30 w-[18.75%] h-auto object-contain rounded-[2px] shadow-xs"
               draggable={false}
             />
             {/* Subtle Matte Powder-Coat Texture Background */}

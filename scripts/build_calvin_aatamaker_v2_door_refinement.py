@@ -171,8 +171,8 @@ logo_obj = bpy.data.objects.new("CALVIN_Fixed_Logo", logo_mesh)
 link_to(logo_obj, "CALVIN_Logo")
 
 bm = bmesh.new()
-lx0, lx1 = 0.072, 0.157
-lz0, lz1 = 0.736, 0.764
+lx0, lx1 = 0.0775, 0.1625
+lz0, lz1 = 0.741, 0.769
 ly = -0.2505
 lv0 = bm.verts.new((lx0, ly, lz0))
 lv1 = bm.verts.new((lx1, ly, lz0))
