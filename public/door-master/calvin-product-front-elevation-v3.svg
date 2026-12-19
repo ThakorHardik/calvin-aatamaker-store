@@ -12,15 +12,16 @@
     <path
       d="M 4 0 L 436 0 C 438.2 0 440 1.8 440 4 L 440 749 C 440 752.3 437.3 755 434 755 L 6 755 C 2.7 755 0 752.3 0 749 L 0 4 C 0 1.8 1.8 0 4 0 Z"
       fill="#FFFFFF"
-      stroke="#D4D4D8"
-      stroke-width="1.5"
+      stroke="none"
     />
+    <rect x="-14" y="0" width="120" height="34" fill="#C8C8C3" />
+    <rect x="334" y="0" width="120" height="34" fill="#C8C8C3" />
     <path
-      d="M 52 4 C 66 4 74 10 82 22 C 88 31 94 36 106 36 L 334 36 C 346 36 352 31 358 22 C 366 10 374 4 388 4 Z"
+      d="M 52 0 C 66 0 74 8 82 20 C 88 29 94 34 106 34 L 334 34 C 346 34 352 29 358 20 C 366 8 374 0 388 0 Z"
       fill="#070709"
-      stroke="#27272A"
-      stroke-width="1.2"
+      stroke="none"
     />
+    <rect x="-14" y="34" width="468" height="721" fill="#FFFFFF" />
     <image href="/images/calvin-aatamaker-logo.png" x="320" y="68" width="90" height="36" preserveAspectRatio="xMidYMid meet" />
   </g>
 

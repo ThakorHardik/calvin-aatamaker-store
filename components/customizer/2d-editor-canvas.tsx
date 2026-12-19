@@ -230,7 +230,7 @@ function CanvasPhotoElement({ layer }: { layer: PhotoLayer }) {
         src={resolvedSrc}
         alt={layer.name}
         crossOrigin="anonymous"
-        className="w-full h-full object-contain pointer-events-none"
+        className="w-full h-full object-cover pointer-events-none"
         style={{
           filter: filterStyle,
           transform: `translate3d(${layer.imageOffsetX ?? 0}%, ${layer.imageOffsetY ?? 0}%, 0) scale(${layer.imageScale ?? 1})`,
@@ -1032,7 +1032,7 @@ export function EditorCanvas({
               alt=""
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-30 h-full w-full object-contain"
-              style={{ clipPath: "inset(0 0 91.5% 0)" }}
+              style={{ clipPath: "inset(0 0 92.05% 0)" }}
               draggable={false}
             />
             {/* Fixed Official CALVIN Logo Sticker (Upper-Right Door, Non-Editable) */}
@@ -1059,10 +1059,10 @@ export function EditorCanvas({
 
             {/* Duplicate lower logo removed — single fixed CALVIN logo lives in the upper header band */}
 
-            {/* Active Canvas Layers (z-20 above front elevation, clipped to printable door) */}
+            {/* Active Canvas Layers (z-20 above front elevation, clipped to printable door above bottom border) */}
             <div
               className="absolute z-20 overflow-hidden"
-              style={{ left: "4.17%", top: "5.45%", width: "91.67%", height: "85.8%" }}
+              style={{ left: "1.25%", top: "7.95%", width: "97.5%", height: "81.93%" }}
             >
               {!layers.some((l) => l.type === "photo" || l.type === "photo_frame") && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

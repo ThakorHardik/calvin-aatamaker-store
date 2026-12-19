@@ -373,6 +373,10 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
     const printTexture = new THREE.CanvasTexture(offscreenCanvasRef.current);
     printTexture.colorSpace = THREE.SRGBColorSpace;
     printTexture.flipY = false;
+    printTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    printTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    printTexture.magFilter = THREE.LinearFilter;
+    printTexture.generateMipmaps = true;
     printTextureRef.current = printTexture;
 
     // 7. Load GLB Model (Dynamic storage resolution with prototype fallback + explicit dev-only local override)
@@ -536,14 +540,16 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
   useEffect(() => {
     const root = modelRootRef.current;
     if (!root) return;
+    // Preserve the GLB's baked SatinGraphiteBody (#55595D) & WhiteDoorFrame for default finish
+    if (!finish || finish === "matte_black") return;
     const FINISH_PALETTE: Record<string, { color: number; roughness: number; metalness: number }> = {
-      matte_black: { color: 0xf4f4f2, roughness: 0.42, metalness: 0.05 },
       warm_teak: { color: 0x7c5333, roughness: 0.52, metalness: 0.08 },
       brushed_brass: { color: 0xb18d60, roughness: 0.30, metalness: 0.85 },
       olive_porcelain: { color: 0x414d43, roughness: 0.42, metalness: 0.10 },
       warm_porcelain: { color: 0xe9e2d6, roughness: 0.38, metalness: 0.06 },
     };
-    const spec = FINISH_PALETTE[finish || "matte_black"] || FINISH_PALETTE.matte_black;
+    const spec = FINISH_PALETTE[finish];
+    if (!spec) return;
     const EXTERIOR_MESHES = new Set(["Cabinet_Body", "Front_Door_Frame", "Top_Lid", "Left_Wing_Panel"]);
     root.traverse((child) => {
       if (!(child as THREE.Mesh).isMesh) return;

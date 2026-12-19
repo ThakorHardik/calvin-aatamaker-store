@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
@@ -19,10 +26,18 @@ import {
   ExternalLink,
   X,
   Search,
-  LayoutGrid,
+  ChevronRight,
+  ChevronDown,
+  FolderTree,
+  GripVertical,
+  FolderPlus,
+  ArrowRightLeft,
+  AlertTriangle,
+  Archive,
+  ChevronsDownUp,
+  ChevronsUpDown,
 } from "lucide-react";
 import { AdminHeader } from "@/components/admin/admin-header";
-import { AdminTable } from "@/components/admin/admin-table";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { AdminToast } from "@/components/admin/admin-toast";
 
@@ -87,7 +102,7 @@ const defaultForm: CategoryFormState = {
   name: "",
   slug: "",
   description: "",
-  sort_order: 0,
+  sort_order: 1,
   is_active: true,
   show_on_homepage: true,
   seo_title: "",
@@ -117,21 +132,66 @@ function slugify(val: string) {
     .replace(/^-|-$/g, "");
 }
 
+function sortSiblingCategories(list: Category[]): Category[] {
+  return [...list].sort((a, b) => {
+    const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+type FlatTreeOption = {
+  category: Category;
+  depth: number;
+};
+
+function buildParentSelectOptions(
+  list: Category[],
+  excludedIds: Set<string>
+): FlatTreeOption[] {
+  const byParent = new Map<string | null, Category[]>();
+  for (const cat of list) {
+    if (excludedIds.has(cat.id)) continue;
+    const key = cat.parent_id || null;
+    const arr = byParent.get(key) || [];
+    arr.push(cat);
+    byParent.set(key, arr);
+  }
+
+  const result: FlatTreeOption[] = [];
+  function walk(parentId: string | null, depth: number) {
+    const children = sortSiblingCategories(byParent.get(parentId) || []);
+    for (const child of children) {
+      result.push({ category: child, depth });
+      walk(child.id, depth + 1);
+    }
+  }
+  walk(null, 0);
+  return result;
+}
+
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [allProducts, setAllProducts] = useState<ProductSimple[]>([]);
   const [hiddenFromHomepage, setHiddenFromHomepage] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{
     message: string;
     variant: "success" | "error" | "info";
   } | null>(null);
 
+  // Drag & Drop State (scoped to siblings with matching parent_id)
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
+
   // Category Create / Edit Dialog State
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [formData, setFormData] = useState<CategoryFormState>(defaultForm);
+  const [showAdvancedSeo, setShowAdvancedSeo] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -152,16 +212,18 @@ export default function AdminCategoriesPage() {
 
   const loadCategories = useCallback(async () => {
     setLoading(true);
-
     try {
       const [catRes, prodRes, secRes] = await Promise.all([
         supabase
           .from("categories")
           .select("*")
-          .order("sort_order", { ascending: true }),
+          .order("sort_order", { ascending: true })
+          .order("name", { ascending: true }),
         supabase
           .from("products")
-          .select("id, name, slug, sku, price, stock_quantity, category_id, product_images(storage_path, is_primary)"),
+          .select(
+            "id, name, slug, sku, price, stock_quantity, category_id, product_images(storage_path, is_primary)"
+          ),
         supabase
           .from("homepage_sections")
           .select("content")
@@ -178,7 +240,6 @@ export default function AdminCategoriesPage() {
         return;
       }
 
-      // Check hidden category IDs from homepage sections config
       const hiddenIds: string[] = Array.isArray(
         secRes.data?.content?.hidden_category_ids
       )
@@ -186,16 +247,20 @@ export default function AdminCategoriesPage() {
         : [];
       setHiddenFromHomepage(hiddenIds);
 
-      // Map products
       const rawProducts = (prodRes.data || []) as unknown as RawProductRow[];
       const mappedProds: ProductSimple[] = rawProducts.map((p) => {
-        const primaryImg = p.product_images?.find((img) => img.is_primary) || p.product_images?.[0];
+        const primaryImg =
+          p.product_images?.find((img) => img.is_primary) ||
+          p.product_images?.[0];
         const rawPath = primaryImg?.storage_path;
         let imgUrl = null;
         if (rawPath) {
           imgUrl = /^https?:\/\//i.test(rawPath)
             ? rawPath
-            : supabase.storage.from("product-media").getPublicUrl(rawPath.replace(/^product-media\//, "")).data.publicUrl;
+            : supabase.storage
+                .from("product-media")
+                .getPublicUrl(rawPath.replace(/^product-media\//, "")).data
+                .publicUrl;
         }
         return {
           id: p.id,
@@ -210,7 +275,6 @@ export default function AdminCategoriesPage() {
       });
       setAllProducts(mappedProds);
 
-      // Count products per category
       const productCounts: Record<string, number> = {};
       mappedProds.forEach((p) => {
         if (p.category_id) {
@@ -226,8 +290,19 @@ export default function AdminCategoriesPage() {
       }));
 
       setCategories(enriched);
+
+      // Default-expand main categories that have children on first load
+      setExpandedIds((prev) => {
+        if (prev.size > 0) return prev;
+        const parentsWithKids = new Set<string>();
+        for (const c of enriched) {
+          if (c.parent_id) parentsWithKids.add(c.parent_id);
+        }
+        return parentsWithKids;
+      });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Error loading categories";
+      const msg =
+        err instanceof Error ? err.message : "Error loading categories";
       setToast({ message: msg, variant: "error" });
     } finally {
       setLoading(false);
@@ -238,24 +313,80 @@ export default function AdminCategoriesPage() {
     void loadCategories();
   }, [loadCategories]);
 
-  function handleOpenCreate() {
-    setEditingCategory(null);
-    setFormData({
-      ...defaultForm,
-      sort_order: categories.length + 1,
+  // Group categories by parent_id
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, Category[]>();
+    const validIds = new Set(categories.map((c) => c.id));
+    for (const cat of categories) {
+      // If parent_id points to a missing row, treat as top-level so it's never hidden
+      const key = cat.parent_id && validIds.has(cat.parent_id) ? cat.parent_id : null;
+      const arr = map.get(key) || [];
+      arr.push(cat);
+      map.set(key, arr);
+    }
+    for (const [k, arr] of map.entries()) {
+      map.set(k, sortSiblingCategories(arr));
+    }
+    return map;
+  }, [categories]);
+
+  const mainCategories = useMemo(
+    () => childrenByParent.get(null) || [],
+    [childrenByParent]
+  );
+
+  // Search filtering: keep matching categories AND their ancestors so hierarchy stays intact
+  const visibleCategoryIds = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return null;
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const visible = new Set<string>();
+    for (const cat of categories) {
+      if (
+        cat.name.toLowerCase().includes(q) ||
+        cat.slug.toLowerCase().includes(q)
+      ) {
+        visible.add(cat.id);
+        let currParent = cat.parent_id;
+        while (currParent && byId.has(currParent)) {
+          visible.add(currParent);
+          currParent = byId.get(currParent)?.parent_id;
+        }
+      }
+    }
+    return visible;
+  }, [categories, search]);
+
+  function toggleExpand(id: string) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
     });
-    setImageFile(null);
-    setImagePreview(null);
-    setIsDialogOpen(true);
   }
 
-  function handleOpenCreateSubcategory(parentId: string) {
+  function expandAll() {
+    const allParents = new Set<string>();
+    for (const c of categories) {
+      if (c.parent_id) allParents.add(c.parent_id);
+    }
+    setExpandedIds(allParents);
+  }
+
+  function collapseAll() {
+    setExpandedIds(new Set());
+  }
+
+  function handleOpenCreate(presetParentId = "") {
     setEditingCategory(null);
+    const siblings = childrenByParent.get(presetParentId || null) || [];
     setFormData({
       ...defaultForm,
-      parent_id: parentId,
-      sort_order: categories.filter((c) => c.parent_id === parentId).length + 1,
+      parent_id: presetParentId,
+      sort_order: siblings.length + 1,
     });
+    setShowAdvancedSeo(false);
     setImageFile(null);
     setImagePreview(null);
     setIsDialogOpen(true);
@@ -268,20 +399,24 @@ export default function AdminCategoriesPage() {
       name: cat.name,
       slug: cat.slug,
       description: cat.description || "",
-      sort_order: cat.sort_order || 0,
+      sort_order: cat.sort_order,
       is_active: cat.is_active,
-      show_on_homepage: cat.show_on_homepage !== false,
+      show_on_homepage: !hiddenFromHomepage.includes(cat.id),
       seo_title: cat.seo_title || "",
       seo_description: cat.seo_description || "",
     });
+    setShowAdvancedSeo(Boolean(cat.seo_title || cat.seo_description));
     setImageFile(null);
-    setImagePreview(
-      cat.image_path
-        ? supabase.storage
-            .from("product-media")
-            .getPublicUrl(cat.image_path.replace(/^product-media\//, "")).data.publicUrl
-        : null
-    );
+    if (cat.image_path) {
+      const cleanPath = cat.image_path.replace(/^product-media\//, "");
+      const url = /^https?:\/\//i.test(cat.image_path)
+        ? cat.image_path
+        : supabase.storage.from("product-media").getPublicUrl(cleanPath).data
+            .publicUrl;
+      setImagePreview(url);
+    } else {
+      setImagePreview(null);
+    }
     setIsDialogOpen(true);
   }
 
@@ -293,192 +428,177 @@ export default function AdminCategoriesPage() {
     }));
   }
 
-  async function updateHomepageVisibility(categoryId: string, visible: boolean) {
-    try {
-      let nextHidden = [...hiddenFromHomepage];
-      if (visible) {
-        nextHidden = nextHidden.filter((id) => id !== categoryId);
-      } else {
-        if (!nextHidden.includes(categoryId)) {
-          nextHidden.push(categoryId);
-        }
-      }
-
-      setHiddenFromHomepage(nextHidden);
-      setCategories((prev) =>
-        prev.map((c) =>
-          c.id === categoryId ? { ...c, show_on_homepage: visible } : c
-        )
-      );
-
-      // Persist to homepage_sections content
-      const { data: sectionRow } = await supabase
-        .from("homepage_sections")
-        .select("content")
-        .eq("section_key", "category_showcase")
-        .maybeSingle();
-
-      const updatedContent = {
-        ...(sectionRow?.content || {}),
-        hidden_category_ids: nextHidden,
-      };
-
-      await supabase
-        .from("homepage_sections")
-        .update({
-          content: updatedContent,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("section_key", "category_showcase");
-
-      setToast({
-        message: visible
-          ? "Category will appear on the homepage."
-          : "Category hidden from homepage.",
-        variant: "info",
-      });
-    } catch {
-      // Non-blocking fallback
-    }
-  }
-
   async function handleSaveCategory(e: FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
+    if (!formData.name.trim() || !formData.slug.trim()) {
+      setToast({
+        message: "Category name and URL slug are required.",
+        variant: "error",
+      });
+      return;
+    }
 
+    const normalizedSlug = slugify(formData.slug);
+    const duplicateSlug = categories.find(
+      (c) =>
+        c.slug.toLowerCase() === normalizedSlug &&
+        (!editingCategory || c.id !== editingCategory.id)
+    );
+    if (duplicateSlug) {
+      setToast({
+        message: `Slug "/${normalizedSlug}" is already used by "${duplicateSlug.name}". Please choose a unique slug.`,
+        variant: "error",
+      });
+      return;
+    }
+
+    if (editingCategory && formData.parent_id) {
+      if (formData.parent_id === editingCategory.id) {
+        setToast({
+          message: "A category cannot be its own parent.",
+          variant: "error",
+        });
+        return;
+      }
+      const descendants = getDescendantIds(editingCategory.id, categories);
+      if (descendants.has(formData.parent_id)) {
+        setToast({
+          message: "Cannot assign a subcategory as the parent of its ancestor.",
+          variant: "error",
+        });
+        return;
+      }
+    }
+
+    setSubmitting(true);
     try {
       let imagePath = editingCategory?.image_path || null;
 
-      // Upload category image if new file selected
       if (imageFile) {
-        const ext = imageFile.name.split(".").pop();
-        const filename = `category-${slugify(formData.name)}-${Date.now()}.${ext}`;
-        const { data: uploadData, error: uploadErr } = await supabase.storage
+        const ext = imageFile.name.split(".").pop() || "jpg";
+        const fileName = `categories/${Date.now()}-${slugify(
+          formData.name
+        )}.${ext}`;
+        const { error: uploadError } = await supabase.storage
           .from("product-media")
-          .upload(filename, imageFile, { upsert: true });
+          .upload(fileName, imageFile, { upsert: true });
 
-        if (uploadErr) {
-          throw new Error(`Failed to upload image: ${uploadErr.message}`);
-        }
-        imagePath = uploadData.path;
+        if (uploadError) throw uploadError;
+        imagePath = fileName;
       }
+
+      const payload = {
+        parent_id: formData.parent_id || null,
+        name: formData.name.trim(),
+        slug: normalizedSlug,
+        description: formData.description.trim() || null,
+        sort_order: Number(formData.sort_order) || 0,
+        is_active: formData.is_active,
+        image_path: imagePath,
+        seo_title: formData.seo_title.trim() || null,
+        seo_description: formData.seo_description.trim() || null,
+        updated_at: new Date().toISOString(),
+      };
 
       let savedId = editingCategory?.id;
 
-      if (editingCategory && formData.parent_id === editingCategory.id) {
-        throw new Error("A category cannot be its own parent.");
-      }
-      if (
-        editingCategory &&
-        formData.parent_id &&
-        getDescendantIds(editingCategory.id, categories).has(formData.parent_id)
-      ) {
-        throw new Error("Cannot move a category underneath one of its own descendants.");
-      }
-
-      const basePayload = {
-        name: formData.name.trim(),
-        slug: formData.slug.trim(),
-        description: formData.description.trim() || null,
-        image_path: imagePath,
-        sort_order: formData.sort_order,
-        is_active: formData.is_active,
-      };
-      const hierarchyPayload = {
-        ...basePayload,
-        parent_id: formData.parent_id || null,
-        seo_title: formData.seo_title.trim() || null,
-        seo_description: formData.seo_description.trim() || null,
-      };
-
-      const isMissingColumnErr = (e: { code?: string; message?: string } | null) =>
-        Boolean(e && (e.code === "PGRST204" || /column|schema cache/i.test(e.message || "")));
-
       if (editingCategory) {
-        // Update
-        let { error: updateErr } = await supabase
+        const { error } = await supabase
           .from("categories")
-          .update({
-            ...hierarchyPayload,
-            updated_at: new Date().toISOString(),
-          })
+          .update(payload)
           .eq("id", editingCategory.id);
-
-        if (isMissingColumnErr(updateErr)) {
-          if (formData.parent_id) {
-            throw new Error("Subcategories require applying migration 202612140001_category_hierarchy.sql in Supabase first.");
-          }
-          const retry = await supabase
-            .from("categories")
-            .update({ ...basePayload, updated_at: new Date().toISOString() })
-            .eq("id", editingCategory.id);
-          updateErr = retry.error;
-        }
-
-        if (updateErr) throw updateErr;
-        setToast({
-          message: `Category "${formData.name}" updated successfully.`,
-          variant: "success",
-        });
+        if (error) throw error;
       } else {
-        // Create
-        let { data: insertData, error: insertErr } = await supabase
+        const { data: inserted, error } = await supabase
           .from("categories")
-          .insert(hierarchyPayload)
+          .insert(payload)
           .select("id")
           .single();
-
-        if (isMissingColumnErr(insertErr)) {
-          if (formData.parent_id) {
-            throw new Error("Subcategories require applying migration 202612140001_category_hierarchy.sql in Supabase first.");
-          }
-          const retry = await supabase
-            .from("categories")
-            .insert(basePayload)
-            .select("id")
-            .single();
-          insertData = retry.data;
-          insertErr = retry.error;
-        }
-
-        if (insertErr) throw insertErr;
-        savedId = insertData?.id;
-        setToast({
-          message: `Category "${formData.name}" created successfully.`,
-          variant: "success",
-        });
+        if (error) throw error;
+        savedId = inserted.id;
       }
 
-      // Update homepage visibility
+      // Sync homepage visibility
       if (savedId) {
-        await updateHomepageVisibility(savedId, formData.show_on_homepage);
+        const isCurrentlyHidden = hiddenFromHomepage.includes(savedId);
+        const shouldBeHidden = !formData.show_on_homepage;
+
+        if (isCurrentlyHidden !== shouldBeHidden) {
+          const nextHidden = shouldBeHidden
+            ? [...hiddenFromHomepage, savedId]
+            : hiddenFromHomepage.filter((id) => id !== savedId);
+
+          const { data: existingSec } = await supabase
+            .from("homepage_sections")
+            .select("id, content")
+            .eq("section_key", "category_showcase")
+            .maybeSingle();
+
+          const nextContent = {
+            ...(existingSec?.content || {}),
+            hidden_category_ids: nextHidden,
+          };
+
+          if (existingSec?.id) {
+            await supabase
+              .from("homepage_sections")
+              .update({
+                content: nextContent,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", existingSec.id);
+          } else {
+            await supabase.from("homepage_sections").insert({
+              section_key: "category_showcase",
+              content: nextContent,
+            });
+          }
+        }
       }
 
+      if (payload.parent_id) {
+        setExpandedIds((prev) => new Set(prev).add(payload.parent_id!));
+      }
+
+      setToast({
+        message: editingCategory
+          ? `Category "${formData.name}" updated.`
+          : `Category "${formData.name}" created.`,
+        variant: "success",
+      });
       setIsDialogOpen(false);
       await loadCategories();
     } catch (err: unknown) {
-      const supaErr = err as { message?: string; details?: string; code?: string } | null;
       const msg =
-        err instanceof Error
-          ? err.message
-          : supaErr?.message || supaErr?.details || "Error saving category";
+        err instanceof Error ? err.message : "Failed to save category";
       setToast({ message: msg, variant: "error" });
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleMoveParent() {
-    if (!moveModalCategory) return;
-    const targetId = moveTargetParentId.trim() || null;
+  function handleOpenMoveModal(cat: Category) {
+    setMoveModalCategory(cat);
+    setMoveTargetParentId(cat.parent_id || "");
+  }
 
+  async function handleConfirmMoveParent(e: FormEvent) {
+    e.preventDefault();
+    if (!moveModalCategory) return;
+
+    const targetId = moveTargetParentId || null;
     if (targetId === moveModalCategory.id) {
-      setToast({ message: "A category cannot be its own parent.", variant: "error" });
+      setToast({
+        message: "A category cannot be its own parent.",
+        variant: "error",
+      });
       return;
     }
-    if (targetId && getDescendantIds(moveModalCategory.id, categories).has(targetId)) {
+
+    const descendants = getDescendantIds(moveModalCategory.id, categories);
+    if (targetId && descendants.has(targetId)) {
       setToast({
-        message: "Cannot move a category underneath one of its own descendants.",
+        message: "Cannot move a category under one of its own subcategories.",
         variant: "error",
       });
       return;
@@ -486,34 +606,41 @@ export default function AdminCategoriesPage() {
 
     setMovingCategory(true);
     try {
+      const nextSiblings = childrenByParent.get(targetId) || [];
       const { error } = await supabase
         .from("categories")
-        .update({ parent_id: targetId, updated_at: new Date().toISOString() })
+        .update({
+          parent_id: targetId,
+          sort_order: nextSiblings.length + 1,
+          updated_at: new Date().toISOString(),
+        })
         .eq("id", moveModalCategory.id);
+
       if (error) throw error;
 
-      void fetch("/api/admin/revalidate", { method: "POST" }).catch(() => {});
+      if (targetId) {
+        setExpandedIds((prev) => new Set(prev).add(targetId));
+      }
 
-      const oldParentName = moveModalCategory.parent_id
-        ? categories.find((c) => c.id === moveModalCategory.parent_id)?.name || "previous parent"
-        : null;
       const newParentName = targetId
         ? categories.find((c) => c.id === targetId)?.name || "new parent"
         : null;
 
-      const msg = !newParentName
-        ? `"${moveModalCategory.name}" is now a main category.`
-        : oldParentName
-          ? `"${moveModalCategory.name}" successfully moved from ${oldParentName} to ${newParentName}.`
-          : `"${moveModalCategory.name}" assigned under ${newParentName}.`;
-
-      setToast({ message: msg, variant: "success" });
+      setToast({
+        message: newParentName
+          ? `"${moveModalCategory.name}" moved under "${newParentName}".`
+          : `"${moveModalCategory.name}" is now a main category.`,
+        variant: "success",
+      });
       setMoveModalCategory(null);
       await loadCategories();
     } catch (err: unknown) {
-      const supaErr = err as { message?: string; details?: string } | null;
+      const supaErr = err as { message?: string } | null;
       setToast({
-        message: err instanceof Error ? err.message : supaErr?.message || "Failed to move category.",
+        message:
+          err instanceof Error
+            ? err.message
+            : supaErr?.message || "Failed to move category.",
         variant: "error",
       });
     } finally {
@@ -535,7 +662,9 @@ export default function AdminCategoriesPage() {
       });
     } else {
       setCategories((prev) =>
-        prev.map((c) => (c.id === cat.id ? { ...c, is_active: nextStatus } : c))
+        prev.map((c) =>
+          c.id === cat.id ? { ...c, is_active: nextStatus } : c
+        )
       );
       setToast({
         message: `Category "${cat.name}" is now ${
@@ -546,49 +675,108 @@ export default function AdminCategoriesPage() {
     }
   }
 
-  async function handleMoveCategory(cat: Category, direction: "up" | "down") {
-    const sorted = [...categories].sort(
-      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
-    );
-    const index = sorted.findIndex((c) => c.id === cat.id);
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (index < 0 || targetIndex < 0 || targetIndex >= sorted.length) return;
-
-    const target = sorted[targetIndex];
-
-    // Ensure strictly unique sequential sort_order
-    const newOrderCurrent = targetIndex + 1;
-    const newOrderTarget = index + 1;
-
+  // Persist sequential sort_order for a sibling group (same parent_id)
+  async function persistSiblingOrder(orderedSiblings: Category[], label: string) {
+    setReordering(true);
     try {
-      await Promise.all([
-        supabase
-          .from("categories")
-          .update({
-            sort_order: newOrderCurrent,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", cat.id),
-        supabase
-          .from("categories")
-          .update({
-            sort_order: newOrderTarget,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", target.id),
-      ]);
-      await loadCategories();
+      const now = new Date().toISOString();
+      await Promise.all(
+        orderedSiblings.map((item, idx) =>
+          supabase
+            .from("categories")
+            .update({ sort_order: idx + 1, updated_at: now })
+            .eq("id", item.id)
+        )
+      );
+      setCategories((prev) => {
+        const orderMap = new Map(
+          orderedSiblings.map((item, idx) => [item.id, idx + 1])
+        );
+        return prev.map((c) =>
+          orderMap.has(c.id) ? { ...c, sort_order: orderMap.get(c.id)! } : c
+        );
+      });
       setToast({
-        message: `Moved "${cat.name}" ${direction}. Display order saved.`,
+        message: `${label} Display order saved.`,
         variant: "success",
       });
     } catch {
-      setToast({ message: "Could not reorder categories.", variant: "error" });
+      setToast({ message: "Could not save display order.", variant: "error" });
+    } finally {
+      setReordering(false);
     }
   }
 
+  async function handleMoveSibling(cat: Category, direction: "up" | "down") {
+    const siblings = childrenByParent.get(cat.parent_id || null) || [];
+    const index = siblings.findIndex((c) => c.id === cat.id);
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || targetIndex < 0 || targetIndex >= siblings.length) return;
+
+    const reordered = [...siblings];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    await persistSiblingOrder(reordered, `Moved "${cat.name}" ${direction}.`);
+  }
+
+  function handleDragStart(e: DragEvent<HTMLDivElement>, cat: Category) {
+    setDraggedId(cat.id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", cat.id);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>, targetCat: Category) {
+    if (!draggedId || draggedId === targetCat.id) return;
+    const draggedCat = categories.find((c) => c.id === draggedId);
+    if (!draggedCat) return;
+    // Only allow dropping onto a sibling with the exact same parent_id
+    if ((draggedCat.parent_id || null) !== (targetCat.parent_id || null)) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDragOverId(targetCat.id);
+  }
+
+  async function handleDrop(e: DragEvent<HTMLDivElement>, targetCat: Category) {
+    e.preventDefault();
+    const sourceId = draggedId || e.dataTransfer.getData("text/plain");
+    setDraggedId(null);
+    setDragOverId(null);
+    if (!sourceId || sourceId === targetCat.id) return;
+
+    const sourceCat = categories.find((c) => c.id === sourceId);
+    if (!sourceCat) return;
+    if ((sourceCat.parent_id || null) !== (targetCat.parent_id || null)) {
+      return;
+    }
+
+    const siblings = childrenByParent.get(sourceCat.parent_id || null) || [];
+    const fromIdx = siblings.findIndex((c) => c.id === sourceId);
+    const toIdx = siblings.findIndex((c) => c.id === targetCat.id);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const reordered = [...siblings];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+
+    await persistSiblingOrder(
+      reordered,
+      `Reordered "${sourceCat.name}".`
+    );
+  }
+
+  function handleDragEnd() {
+    setDraggedId(null);
+    setDragOverId(null);
+  }
+
   // Product Assignment: Assign or Unassign
-  async function handleAssignProduct(productId: string, newCategoryId: string | null) {
+  async function handleAssignProduct(
+    productId: string,
+    newCategoryId: string | null
+  ) {
     setUpdatingProduct(productId);
     try {
       const { error } = await supabase
@@ -601,17 +789,15 @@ export default function AdminCategoriesPage() {
 
       if (error) throw error;
 
-      // Update local state immediately
       setAllProducts((prev) =>
         prev.map((p) =>
           p.id === productId ? { ...p, category_id: newCategoryId } : p
         )
       );
-
-      // Recalculate counts
       await loadCategories();
 
-      const prodName = allProducts.find((p) => p.id === productId)?.name || "Product";
+      const prodName =
+        allProducts.find((p) => p.id === productId)?.name || "Product";
       setToast({
         message: newCategoryId
           ? `Assigned "${prodName}" to category.`
@@ -619,7 +805,10 @@ export default function AdminCategoriesPage() {
         variant: "success",
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to update product category";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to update product category";
       setToast({ message: msg, variant: "error" });
     } finally {
       setUpdatingProduct(null);
@@ -628,15 +817,20 @@ export default function AdminCategoriesPage() {
 
   async function handleDeleteCategory() {
     if (!deletingCategory) return;
+    const childCount = (childrenByParent.get(deletingCategory.id) || []).length;
+    const prodCount = deletingCategory.product_count || 0;
+
+    if (childCount > 0 || prodCount > 0) {
+      setToast({
+        message:
+          "Cannot permanently delete a category with subcategories or assigned products.",
+        variant: "error",
+      });
+      return;
+    }
+
     setDeleteBusy(true);
-
     try {
-      if (deletingCategory.product_count && deletingCategory.product_count > 0) {
-        throw new Error(
-          `Cannot delete category with ${deletingCategory.product_count} assigned products. Reassign or remove those products first.`
-        );
-      }
-
       const { error } = await supabase
         .from("categories")
         .delete()
@@ -650,39 +844,317 @@ export default function AdminCategoriesPage() {
       setDeletingCategory(null);
       await loadCategories();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Error deleting category";
+      const msg =
+        err instanceof Error ? err.message : "Error deleting category";
       setToast({ message: msg, variant: "error" });
     } finally {
       setDeleteBusy(false);
     }
   }
 
-  const filteredCategories = categories.filter(
-    (c) =>
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.slug.toLowerCase().includes(search.toLowerCase())
-  );
+  async function handleArchiveFromDeleteModal() {
+    if (!deletingCategory) return;
+    setDeleteBusy(true);
+    try {
+      const { error } = await supabase
+        .from("categories")
+        .update({ is_active: false, updated_at: new Date().toISOString() })
+        .eq("id", deletingCategory.id);
+      if (error) throw error;
+
+      setToast({
+        message: `Category "${deletingCategory.name}" archived.`,
+        variant: "info",
+      });
+      setDeletingCategory(null);
+      await loadCategories();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to archive category";
+      setToast({ message: msg, variant: "error" });
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   // Products belonging to the currently managed category
   const assignedProducts = managingCategory
     ? allProducts.filter((p) => p.category_id === managingCategory.id)
     : [];
 
-  // Products available to be added to this category
   const unassignedProducts = managingCategory
     ? allProducts.filter(
         (p) =>
           p.category_id !== managingCategory.id &&
           (p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-            (p.sku && p.sku.toLowerCase().includes(productSearch.toLowerCase())))
+            (p.sku &&
+              p.sku.toLowerCase().includes(productSearch.toLowerCase())))
       )
     : [];
+
+  const parentSelectOptions = useMemo(() => {
+    const excluded = new Set<string>();
+    if (editingCategory) {
+      excluded.add(editingCategory.id);
+      for (const id of getDescendantIds(editingCategory.id, categories)) {
+        excluded.add(id);
+      }
+    }
+    return buildParentSelectOptions(categories, excluded);
+  }, [categories, editingCategory]);
+
+  const moveParentSelectOptions = useMemo(() => {
+    const excluded = new Set<string>();
+    if (moveModalCategory) {
+      excluded.add(moveModalCategory.id);
+      for (const id of getDescendantIds(moveModalCategory.id, categories)) {
+        excluded.add(id);
+      }
+    }
+    return buildParentSelectOptions(categories, excluded);
+  }, [categories, moveModalCategory]);
+
+  function renderCategoryRow(
+    cat: Category,
+    depth: number,
+    siblingIndex: number,
+    siblingCount: number
+  ) {
+    if (visibleCategoryIds && !visibleCategoryIds.has(cat.id)) {
+      return null;
+    }
+
+    const children = childrenByParent.get(cat.id) || [];
+    const hasChildren = children.length > 0;
+    const isExpanded =
+      Boolean(visibleCategoryIds) || expandedIds.has(cat.id);
+    const isDragging = draggedId === cat.id;
+    const isDragOver = dragOverId === cat.id;
+
+    const imageUrl = cat.image_path
+      ? /^https?:\/\//i.test(cat.image_path)
+        ? cat.image_path
+        : supabase.storage
+            .from("product-media")
+            .getPublicUrl(cat.image_path.replace(/^product-media\//, "")).data
+            .publicUrl
+      : null;
+
+    return (
+      <div key={cat.id} className="select-none">
+        <div
+          draggable={!reordering && !search.trim()}
+          onDragStart={(e) => handleDragStart(e, cat)}
+          onDragOver={(e) => handleDragOver(e, cat)}
+          onDrop={(e) => void handleDrop(e, cat)}
+          onDragEnd={handleDragEnd}
+          style={{ paddingLeft: `${depth * 28 + 16}px` }}
+          className={`group flex flex-col gap-3 border-b border-stone-100 py-3.5 pr-4 transition sm:flex-row sm:items-center sm:justify-between ${
+            isDragging
+              ? "opacity-40 bg-stone-50"
+              : isDragOver
+                ? "bg-[#bf1e2e]/5 border-t-2 border-t-[#bf1e2e]"
+                : depth === 0
+                  ? "bg-white hover:bg-stone-50/70"
+                  : "bg-stone-50/40 hover:bg-stone-100/60"
+          }`}
+        >
+          {/* Left: Drag Handle, Expand/Collapse, Thumbnail, Name & Hierarchy Badge */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {!search.trim() && (
+              <span
+                className="cursor-grab active:cursor-grabbing text-stone-300 hover:text-stone-600 shrink-0"
+                title="Drag to reorder within this level"
+              >
+                <GripVertical size={16} />
+              </span>
+            )}
+
+            {hasChildren ? (
+              <button
+                type="button"
+                onClick={() => toggleExpand(cat.id)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 transition"
+                title={isExpanded ? "Collapse subcategories" : "Expand subcategories"}
+              >
+                {isExpanded ? (
+                  <ChevronDown size={14} />
+                ) : (
+                  <ChevronRight size={14} />
+                )}
+              </button>
+            ) : (
+              <span className="w-7 shrink-0 text-center text-stone-300">
+                {depth > 0 ? "↳" : ""}
+              </span>
+            )}
+
+            <div className="relative h-10 w-10 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center">
+              {imageUrl ? (
+                <Image
+                  src={imageUrl}
+                  alt={cat.name}
+                  fill
+                  className="object-cover"
+                />
+              ) : (
+                <Layers size={16} className="text-stone-400" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-sm text-stone-900 truncate">
+                  {cat.name}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    depth === 0
+                      ? "bg-stone-900 text-white"
+                      : "bg-stone-200/80 text-stone-700"
+                  }`}
+                >
+                  {depth === 0 ? "Main" : "Subcategory"}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    cat.is_active
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      : "bg-stone-100 text-stone-500 border border-stone-200"
+                  }`}
+                >
+                  {cat.is_active ? "Active" : "Archived"}
+                </span>
+                <Link
+                  href={`/categories/${cat.slug}`}
+                  target="_blank"
+                  className="text-stone-400 hover:text-[#bf1e2e] transition"
+                  title="View live category page"
+                >
+                  <ExternalLink size={12} />
+                </Link>
+              </div>
+              <p className="text-[11px] text-stone-400 font-mono truncate">
+                /{cat.slug}
+                {hasChildren &&
+                  ` · ${children.length} ${
+                    children.length === 1 ? "subcategory" : "subcategories"
+                  }`}
+              </p>
+            </div>
+          </div>
+
+          {/* Right: Product Count, Order Controls, Actions */}
+          <div className="flex flex-wrap items-center gap-2 pl-9 sm:pl-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => setManagingCategory(cat)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:border-[#bf1e2e] hover:text-[#bf1e2e] transition"
+              title="View and assign products"
+            >
+              <Package size={13} className="text-stone-400" />
+              <span>
+                {cat.product_count ?? 0}{" "}
+                {(cat.product_count ?? 0) === 1 ? "product" : "products"}
+              </span>
+            </button>
+
+            <div className="flex items-center rounded-lg border border-stone-200 bg-white px-1 py-0.5">
+              <span className="px-1.5 text-[11px] font-mono font-bold text-stone-600">
+                #{cat.sort_order}
+              </span>
+              <button
+                type="button"
+                disabled={reordering || siblingIndex === 0}
+                onClick={() => void handleMoveSibling(cat, "up")}
+                className="p-1 text-stone-400 hover:text-stone-900 disabled:opacity-25 transition"
+                title="Move up within this level"
+              >
+                <MoveUp size={12} />
+              </button>
+              <button
+                type="button"
+                disabled={reordering || siblingIndex === siblingCount - 1}
+                onClick={() => void handleMoveSibling(cat, "down")}
+                className="p-1 text-stone-400 hover:text-stone-900 disabled:opacity-25 transition"
+                title="Move down within this level"
+              >
+                <MoveDown size={12} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleOpenCreate(cat.id)}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:border-stone-400 hover:bg-stone-50 transition"
+                title="Add Subcategory"
+              >
+                <FolderPlus size={13} />
+                <span className="hidden md:inline">Add Sub</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenEdit(cat)}
+                className="rounded-lg border border-stone-200 bg-white p-1.5 text-stone-600 hover:border-stone-400 hover:text-stone-900 transition"
+                title="Edit Category"
+              >
+                <Pencil size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenMoveModal(cat)}
+                className="rounded-lg border border-stone-200 bg-white p-1.5 text-stone-600 hover:border-stone-400 hover:text-stone-900 transition"
+                title="Change Parent"
+              >
+                <ArrowRightLeft size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleActive(cat)}
+                className="rounded-lg border border-stone-200 bg-white p-1.5 text-stone-600 hover:border-stone-400 hover:text-stone-900 transition"
+                title={cat.is_active ? "Archive Category" : "Activate Category"}
+              >
+                {cat.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDeletingCategory(cat)}
+                className="rounded-lg border border-stone-200 bg-white p-1.5 text-stone-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 transition"
+                title="Delete Category"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {hasChildren && isExpanded && (
+          <div>
+            {children.map((child, idx) =>
+              renderCategoryRow(child, depth + 1, idx, children.length)
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const deletingChildrenCount = deletingCategory
+    ? (childrenByParent.get(deletingCategory.id) || []).length
+    : 0;
+  const deletingProductCount = deletingCategory?.product_count || 0;
+  const canHardDelete = deletingChildrenCount === 0 && deletingProductCount === 0;
 
   return (
     <main className="flex-1 p-5 sm:p-7 lg:p-10 max-w-[1400px] mx-auto w-full">
       <AdminHeader
         title="Product Categories"
-        subtitle="Manage storefront categories, homepage visibility, display ordering, and product assignments."
+        subtitle="Organize main categories, nested subcategories, display order, and product assignments."
         breadcrumbs={[{ label: "Catalogue" }, { label: "Categories" }]}
         actions={
           <>
@@ -695,7 +1167,7 @@ export default function AdminCategoriesPage() {
               Refresh
             </button>
             <button
-              onClick={handleOpenCreate}
+              onClick={() => handleOpenCreate("")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#bf1e2e] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-[#a01824] transition"
             >
               <Plus size={14} />
@@ -714,205 +1186,79 @@ export default function AdminCategoriesPage() {
         />
       )}
 
-      {/* Categories Table */}
-      <AdminTable
-        columns={[
-          {
-            header: "Category",
-            cell: (cat) => (
-              <div className="flex items-center gap-3">
-                <div className="relative h-11 w-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center">
-                  {cat.image_path ? (
-                    <Image
-                      src={
-                        supabase.storage
-                          .from("product-media")
-                          .getPublicUrl(cat.image_path.replace(/^product-media\//, "")).data.publicUrl
-                      }
-                      alt={cat.name}
-                      fill
-                      className="object-cover"
-                    />
-                  ) : (
-                    <Layers size={18} className="text-stone-400" />
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-bold text-stone-900">{cat.name}</p>
-                    <Link
-                      href={`/categories/${cat.slug}`}
-                      target="_blank"
-                      className="text-stone-400 hover:text-[#bf1e2e] transition"
-                      title="View live category page"
-                    >
-                      <ExternalLink size={12} />
-                    </Link>
-                  </div>
-                  <p className="text-[11px] text-stone-400 font-mono">/{cat.slug}</p>
-                </div>
-              </div>
-            ),
-          },
-          {
-            header: "Products",
-            cell: (cat) => (
-              <button
-                type="button"
-                onClick={() => setManagingCategory(cat)}
-                className="group inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 shadow-2xs hover:border-[#bf1e2e] hover:text-[#bf1e2e] transition"
-                title="Click to view and manage products in this category"
-              >
-                <Package size={13} className="text-stone-400 group-hover:text-[#bf1e2e]" />
-                <span>
-                  {cat.product_count} {cat.product_count === 1 ? "model" : "models"}
-                </span>
-                <span className="text-[10px] text-stone-400 group-hover:text-[#bf1e2e]">
-                  Manage ↗
-                </span>
-              </button>
-            ),
-          },
-          {
-            header: "Display Order",
-            cell: (cat) => {
-              const sorted = [...categories].sort(
-                (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
-              );
-              const index = sorted.findIndex((c) => c.id === cat.id);
-              return (
-                <div className="flex items-center gap-2">
-                  <span className="inline-block rounded-md bg-stone-100 px-2 py-0.5 text-xs font-mono font-bold text-stone-700">
-                    #{cat.sort_order}
-                  </span>
-                  <div className="flex flex-col">
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => void handleMoveCategory(cat, "up")}
-                      className="p-1 text-stone-400 hover:text-stone-800 disabled:opacity-20 disabled:hover:text-stone-400 transition"
-                      title="Move Up"
-                    >
-                      <MoveUp size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === sorted.length - 1}
-                      onClick={() => void handleMoveCategory(cat, "down")}
-                      className="p-1 text-stone-400 hover:text-stone-800 disabled:opacity-20 disabled:hover:text-stone-400 transition"
-                      title="Move Down"
-                    >
-                      <MoveDown size={12} />
-                    </button>
-                  </div>
-                </div>
-              );
-            },
-          },
-          {
-            header: "Homepage",
-            cell: (cat) => (
-              <button
-                type="button"
-                onClick={() =>
-                  void updateHomepageVisibility(cat.id, !cat.show_on_homepage)
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
-                  cat.show_on_homepage
-                    ? "bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100"
-                    : "bg-stone-100 text-stone-500 border border-stone-200 hover:bg-stone-200"
-                }`}
-                title="Toggle visibility in the Homepage Shop by Category section"
-              >
-                <LayoutGrid size={11} />
-                <span>{cat.show_on_homepage ? "Shown on Home" : "Hidden"}</span>
-              </button>
-            ),
-          },
-          {
-            header: "Catalog Status",
-            cell: (cat) => (
-              <button
-                type="button"
-                onClick={() => handleToggleActive(cat)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
-                  cat.is_active
-                    ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                    : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                }`}
-              >
-                {cat.is_active ? (
-                  <>
-                    <Eye size={12} /> Published
-                  </>
-                ) : (
-                  <>
-                    <EyeOff size={12} /> Unpublished
-                  </>
-                )}
-              </button>
-            ),
-          },
-          {
-            header: "Actions",
-            className: "text-right",
-            cell: (cat) => (
-              <div className="flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => setManagingCategory(cat)}
-                  className="p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition"
-                  title="Assign Products"
-                >
-                  <Package size={15} />
-                </button>
-                {!cat.parent_id && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenCreateSubcategory(cat.id)}
-                    className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-[#bf1e2e] hover:bg-rose-50 transition"
-                  >
-                    + Subcategory
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoveModalCategory(cat);
-                    setMoveTargetParentId(cat.parent_id || "");
-                  }}
-                  className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
-                >
-                  Move
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(cat)}
-                  className="p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition"
-                  title="Edit Category"
-                >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeletingCategory(cat)}
-                  className="p-1.5 text-stone-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition"
-                  title="Delete Category"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ),
-          },
-        ]}
-        data={filteredCategories}
-        keyExtractor={(cat) => cat.id}
-        loading={loading}
-        emptyMessage="No categories created yet."
-        searchPlaceholder="Search categories by name or slug..."
-        searchValue={search}
-        onSearchChange={setSearch}
-      />
+      {/* Search & Tree Toolbar */}
+      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search categories by name or slug..."
+            className="w-full rounded-xl border border-stone-200 bg-stone-50 pl-9 pr-9 py-2 text-sm outline-none focus:border-[#bf1e2e] focus:bg-white transition"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={expandAll}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+          >
+            <ChevronsUpDown size={14} />
+            Expand All
+          </button>
+          <button
+            type="button"
+            onClick={collapseAll}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+          >
+            <ChevronsDownUp size={14} />
+            Collapse All
+          </button>
+          <span className="text-xs text-stone-500 pl-1">
+            {mainCategories.length} main · {categories.length} total
+          </span>
+        </div>
+      </div>
+
+      {/* Hierarchical Category Tree */}
+      <div className="rounded-2xl border border-stone-200 bg-white shadow-2xs overflow-hidden">
+        {loading ? (
+          <div className="p-10 text-center text-sm text-stone-500">
+            Loading category hierarchy...
+          </div>
+        ) : mainCategories.length === 0 ? (
+          <div className="p-12 text-center">
+            <FolderTree size={32} className="mx-auto text-stone-300 mb-3" />
+            <p className="text-sm font-semibold text-stone-700">
+              No categories created yet.
+            </p>
+            <p className="text-xs text-stone-400 mt-1">
+              Click &ldquo;Add Category&rdquo; to create your first main
+              category.
+            </p>
+          </div>
+        ) : (
+          <div>
+            {mainCategories.map((cat, idx) =>
+              renderCategoryRow(cat, 0, idx, mainCategories.length)
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Category Create / Edit Modal */}
       <AdminDialog
@@ -921,7 +1267,9 @@ export default function AdminCategoriesPage() {
         title={
           editingCategory
             ? `Edit Category: ${editingCategory.name}`
-            : "Create New Category"
+            : formData.parent_id
+              ? "Create New Subcategory"
+              : "Create New Category"
         }
         description="Categories organize your products on the storefront, homepage discovery, and navigation menus."
       >
@@ -935,14 +1283,14 @@ export default function AdminCategoriesPage() {
               required
               value={formData.name}
               onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="e.g. Compact Range"
+              placeholder="e.g. Compact Aatamaker"
               className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
-              Parent Main Category (leave empty for Main Category)
+              Parent Category
             </label>
             <select
               value={formData.parent_id}
@@ -952,17 +1300,11 @@ export default function AdminCategoriesPage() {
               className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
             >
               <option value="">None (Main Category)</option>
-              {categories
-                .filter(
-                  (c) =>
-                    !c.parent_id &&
-                    (!editingCategory || c.id !== editingCategory.id)
-                )
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+              {parentSelectOptions.map(({ category, depth }) => (
+                <option key={category.id} value={category.id}>
+                  {`${"— ".repeat(depth)}${category.name}`}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -977,7 +1319,7 @@ export default function AdminCategoriesPage() {
               onChange={(e) =>
                 setFormData((p) => ({ ...p, slug: slugify(e.target.value) }))
               }
-              placeholder="compact-range"
+              placeholder="compact-aatamaker"
               className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
             />
           </div>
@@ -987,12 +1329,12 @@ export default function AdminCategoriesPage() {
               Description
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={formData.description}
               onChange={(e) =>
                 setFormData((p) => ({ ...p, description: e.target.value }))
               }
-              placeholder="Describe this collection for customers..."
+              placeholder="Describe this category for customers..."
               className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
             />
           </div>
@@ -1000,11 +1342,11 @@ export default function AdminCategoriesPage() {
           {/* Cover Image Upload */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-              Category Cover Image
+              Category Image
             </label>
             <div className="flex items-center gap-4">
               {imagePreview ? (
-                <div className="relative h-16 w-16 rounded-xl border border-stone-200 overflow-hidden shrink-0 bg-stone-50">
+                <div className="relative h-14 w-14 rounded-xl border border-stone-200 overflow-hidden shrink-0 bg-stone-50">
                   <Image
                     src={imagePreview}
                     alt="Preview"
@@ -1013,14 +1355,14 @@ export default function AdminCategoriesPage() {
                   />
                 </div>
               ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-stone-400">
-                  <Layers size={20} />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-stone-400">
+                  <Layers size={18} />
                 </div>
               )}
               <div className="flex-1">
                 <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 px-3.5 py-2 text-xs font-semibold text-stone-700 transition">
                   <Upload size={14} />
-                  <span>{imagePreview ? "Change Cover Image" : "Upload Cover Image"}</span>
+                  <span>{imagePreview ? "Change Image" : "Upload Image"}</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -1034,9 +1376,6 @@ export default function AdminCategoriesPage() {
                     }}
                   />
                 </label>
-                <p className="mt-1 text-[11px] text-stone-400">
-                  Recommended: 4:3 or 16:9 ratio, JPEG/PNG/WebP under 5MB.
-                </p>
               </div>
             </div>
           </div>
@@ -1044,7 +1383,7 @@ export default function AdminCategoriesPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
-                Display Sort Order
+                Display Order
               </label>
               <input
                 type="number"
@@ -1052,27 +1391,26 @@ export default function AdminCategoriesPage() {
                 onChange={(e) =>
                   setFormData((p) => ({
                     ...p,
-                    sort_order: parseInt(e.target.value) || 0,
+                    sort_order: Number(e.target.value),
                   }))
                 }
-                className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] transition"
+                className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e] focus:ring-2 focus:ring-[#bf1e2e]/10 transition"
               />
             </div>
 
-            <div className="flex flex-col justify-end space-y-2 pb-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+            <div className="flex flex-col justify-end pb-1 space-y-2">
+              <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-stone-700">
                 <input
                   type="checkbox"
                   checked={formData.is_active}
                   onChange={(e) =>
                     setFormData((p) => ({ ...p, is_active: e.target.checked }))
                   }
-                  className="h-4 w-4 rounded border-stone-300 text-[#bf1e2e] focus:ring-[#bf1e2e]"
+                  className="h-4 w-4 rounded accent-[#bf1e2e]"
                 />
-                Published in Store
+                Active on Storefront
               </label>
-
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+              <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-stone-700">
                 <input
                   type="checkbox"
                   checked={formData.show_on_homepage}
@@ -1082,308 +1420,297 @@ export default function AdminCategoriesPage() {
                       show_on_homepage: e.target.checked,
                     }))
                   }
-                  className="h-4 w-4 rounded border-stone-300 text-[#bf1e2e] focus:ring-[#bf1e2e]"
+                  className="h-4 w-4 rounded accent-[#bf1e2e]"
                 />
-                Show on Homepage Carousel
+                Show on Homepage
               </label>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-stone-100">
+          {/* Collapsible Advanced SEO */}
+          <div className="rounded-xl border border-stone-200 bg-stone-50/70">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedSeo((v) => !v)}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider text-stone-600"
+            >
+              <span>Advanced SEO (Optional)</span>
+              {showAdvancedSeo ? (
+                <ChevronDown size={14} />
+              ) : (
+                <ChevronRight size={14} />
+              )}
+            </button>
+            {showAdvancedSeo && (
+              <div className="space-y-3 border-t border-stone-200 p-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600">
+                    SEO Title
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.seo_title}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, seo_title: e.target.value }))
+                    }
+                    placeholder="Optional meta title"
+                    className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#bf1e2e]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600">
+                    SEO Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.seo_description}
+                    onChange={(e) =>
+                      setFormData((p) => ({
+                        ...p,
+                        seo_description: e.target.value,
+                      }))
+                    }
+                    placeholder="Optional meta description"
+                    className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#bf1e2e]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setIsDialogOpen(false)}
-              className="rounded-xl border border-stone-200 px-4 py-2.5 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition"
+              className="rounded-xl border border-stone-200 px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[#bf1e2e] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#a01824] transition disabled:opacity-50"
+              className="rounded-xl bg-[#bf1e2e] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#a01824] disabled:opacity-50 transition"
             >
               {submitting
                 ? "Saving..."
                 : editingCategory
-                ? "Update Category"
-                : "Create Category"}
+                  ? "Save Changes"
+                  : "Create Category"}
             </button>
           </div>
         </form>
       </AdminDialog>
 
-      {/* Manage Assigned Products Modal */}
+      {/* Change Parent Modal */}
       <AdminDialog
-        isOpen={!!managingCategory}
-        onClose={() => setManagingCategory(null)}
-        title={`Products in "${managingCategory?.name}"`}
-        description="Add products to this category or remove assigned models. Changes take effect immediately."
-        maxWidth="lg"
+        isOpen={Boolean(moveModalCategory)}
+        onClose={() => setMoveModalCategory(null)}
+        title={`Change Parent: ${moveModalCategory?.name || ""}`}
+        description="Move this category under another parent or promote it to a main category."
       >
-        <div className="space-y-6">
-          {/* Currently Assigned Products */}
+        <form onSubmit={handleConfirmMoveParent} className="space-y-4">
           <div>
-            <div className="flex items-center justify-between pb-2 border-b border-stone-100">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                Currently Assigned ({assignedProducts.length})
-              </h4>
-            </div>
-
-            {assignedProducts.length === 0 ? (
-              <p className="py-4 text-xs text-stone-500 italic">
-                No products are currently assigned to this category. Select models below to assign them.
-              </p>
-            ) : (
-              <div className="mt-3 divide-y divide-stone-100 max-h-56 overflow-y-auto">
-                {assignedProducts.map((prod) => (
-                  <div
-                    key={prod.id}
-                    className="flex items-center justify-between py-2.5 gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative h-10 w-10 rounded-lg bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center">
-                        {prod.image ? (
-                          <Image
-                            src={prod.image}
-                            alt={prod.name}
-                            fill
-                            className="object-contain p-1"
-                          />
-                        ) : (
-                          <Package size={16} className="text-stone-400" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-stone-900 truncate">
-                          {prod.name}
-                        </p>
-                        <p className="text-[11px] text-stone-400">
-                          SKU: {prod.sku || "N/A"} · Stock: {prod.stock_quantity}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={updatingProduct === prod.id}
-                      onClick={() => void handleAssignProduct(prod.id, null)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
-                    >
-                      <X size={12} />
-                      <span>Unassign</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Add Other Products to This Category */}
-          <div className="border-t border-stone-200 pt-5">
-            <div className="flex items-center justify-between pb-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                Add Products to this Category
-              </h4>
-              <div className="relative w-48">
-                <Search
-                  size={13}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400"
-                />
-                <input
-                  type="text"
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Filter products..."
-                  className="w-full rounded-lg border border-stone-200 bg-stone-50 pl-7 pr-2.5 py-1 text-xs outline-none focus:border-[#bf1e2e]"
-                />
-              </div>
-            </div>
-
-            {unassignedProducts.length === 0 ? (
-              <p className="py-3 text-xs text-stone-500 italic">
-                {productSearch
-                  ? "No matching products found."
-                  : "All store products are already assigned to this category."}
-              </p>
-            ) : (
-              <div className="mt-2 divide-y divide-stone-100 max-h-56 overflow-y-auto">
-                {unassignedProducts.map((prod) => {
-                  const currentCat = categories.find(
-                    (c) => c.id === prod.category_id
-                  );
-
-                  return (
-                    <div
-                      key={prod.id}
-                      className="flex items-center justify-between py-2.5 gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="relative h-10 w-10 rounded-lg bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center">
-                          {prod.image ? (
-                            <Image
-                              src={prod.image}
-                              alt={prod.name}
-                              fill
-                              className="object-contain p-1"
-                            />
-                          ) : (
-                            <Package size={16} className="text-stone-400" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-stone-900 truncate">
-                            {prod.name}
-                          </p>
-                          <p className="text-[11px] text-stone-400">
-                            Current:{" "}
-                            {currentCat
-                              ? currentCat.name
-                              : "Uncategorised"}{" "}
-                            · Stock: {prod.stock_quantity}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={updatingProduct === prod.id}
-                        onClick={() =>
-                          managingCategory &&
-                          void handleAssignProduct(prod.id, managingCategory.id)
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-[#bf1e2e] hover:bg-[#bf1e2e] hover:text-white transition disabled:opacity-50"
-                      >
-                        <Plus size={12} />
-                        <span>Assign</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end pt-3 border-t border-stone-100">
-            <button
-              type="button"
-              onClick={() => setManagingCategory(null)}
-              className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800 transition"
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
+              New Parent Category
+            </label>
+            <select
+              value={moveTargetParentId}
+              onChange={(e) => setMoveTargetParentId(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e]"
             >
-              Done
-            </button>
+              <option value="">None (Main Category)</option>
+              {moveParentSelectOptions.map(({ category, depth }) => (
+                <option key={category.id} value={category.id}>
+                  {`${"— ".repeat(depth)}${category.name}`}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      </AdminDialog>
-
-      {/* Delete Confirmation Dialog */}
-      <AdminDialog
-        isOpen={!!deletingCategory}
-        onClose={() => setDeletingCategory(null)}
-        title="Delete Category"
-        description="Are you sure you want to delete this category?"
-        maxWidth="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-stone-600">
-            This action cannot be undone. Category:{" "}
-            <strong>{deletingCategory?.name}</strong>.
-          </p>
-
-          {deletingCategory?.product_count &&
-          deletingCategory.product_count > 0 ? (
-            <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200">
-              Warning: This category currently has {deletingCategory.product_count} product(s) assigned. You must reassign or remove those products before deleting this category.
-            </div>
-          ) : null}
-
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-stone-100">
+          <div className="flex justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => setDeletingCategory(null)}
-              className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition"
+              onClick={() => setMoveModalCategory(null)}
+              className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700"
             >
               Cancel
             </button>
             <button
-              type="button"
-              onClick={handleDeleteCategory}
-              disabled={
-                deleteBusy ||
-                Boolean(
-                  deletingCategory?.product_count &&
-                    deletingCategory.product_count > 0
-                )
-              }
-              className="rounded-xl bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 transition disabled:opacity-50"
+              type="submit"
+              disabled={movingCategory}
+              className="rounded-xl bg-[#bf1e2e] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a01824] disabled:opacity-50"
             >
-              {deleteBusy ? "Deleting..." : "Delete Permanently"}
+              {movingCategory ? "Moving..." : "Save Parent"}
             </button>
           </div>
-        </div>
+        </form>
       </AdminDialog>
 
-      {/* Move / Reassign Parent Dialog */}
-      {moveModalCategory && (
-        <AdminDialog
-          isOpen={true}
-          onClose={() => !movingCategory && setMoveModalCategory(null)}
-          title={`Move "${moveModalCategory.name}"`}
-        >
+      {/* Safe Delete Confirmation Modal */}
+      <AdminDialog
+        isOpen={Boolean(deletingCategory)}
+        onClose={() => setDeletingCategory(null)}
+        title={`Delete Category: ${deletingCategory?.name || ""}`}
+        description="Review dependencies before removing this category."
+      >
+        {deletingCategory && (
           <div className="space-y-4">
-            <p className="text-xs text-stone-600">
-              Current parent:{" "}
-              <span className="font-semibold text-stone-900">
-                {moveModalCategory.parent_id
-                  ? categories.find((c) => c.id === moveModalCategory.parent_id)?.name || "Main Category"
-                  : "None (Main Category)"}
-              </span>
-            </p>
+            {!canHardDelete ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
+                <div className="flex items-center gap-2 font-bold">
+                  <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                  <span>Cannot permanently delete yet</span>
+                </div>
+                <ul className="list-disc pl-5 text-xs space-y-1">
+                  {deletingChildrenCount > 0 && (
+                    <li>
+                      This category has{" "}
+                      <strong>{deletingChildrenCount}</strong>{" "}
+                      {deletingChildrenCount === 1
+                        ? "subcategory"
+                        : "subcategories"}
+                      . Move them to another parent first.
+                    </li>
+                  )}
+                  {deletingProductCount > 0 && (
+                    <li>
+                      This category has{" "}
+                      <strong>{deletingProductCount}</strong> assigned{" "}
+                      {deletingProductCount === 1 ? "product" : "products"}.
+                      Reassign or remove them first.
+                    </li>
+                  )}
+                </ul>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {deletingProductCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = deletingCategory;
+                        setDeletingCategory(null);
+                        setManagingCategory(target);
+                      }}
+                      className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Manage Assigned Products
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={deleteBusy}
+                    onClick={() => void handleArchiveFromDeleteModal()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+                  >
+                    <Archive size={13} />
+                    Archive Instead
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-stone-600">
+                This category has no subcategories and no assigned products.
+                Deleting it is permanent and cannot be undone.
+              </p>
+            )}
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                New Parent
-              </label>
-              <select
-                value={moveTargetParentId}
-                onChange={(e) => setMoveTargetParentId(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#bf1e2e]"
-              >
-                <option value="">None (Main Category)</option>
-                {(() => {
-                  const excluded = getDescendantIds(moveModalCategory.id, categories);
-                  excluded.add(moveModalCategory.id);
-                  return categories
-                    .filter((c) => !excluded.has(c.id))
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.parent_id ? `↳ ${c.name}` : c.name}
-                      </option>
-                    ));
-                })()}
-              </select>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2.5">
               <button
                 type="button"
-                disabled={movingCategory}
-                onClick={() => setMoveModalCategory(null)}
-                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                onClick={() => setDeletingCategory(null)}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={movingCategory}
-                onClick={handleMoveParent}
-                className="rounded-xl bg-[#bf1e2e] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a01825] disabled:opacity-50"
-              >
-                {movingCategory ? "Saving..." : "Save Changes"}
-              </button>
+              {canHardDelete && (
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => void handleDeleteCategory()}
+                  className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {deleteBusy ? "Deleting..." : "Delete Permanently"}
+                </button>
+              )}
             </div>
           </div>
-        </AdminDialog>
-      )}
+        )}
+      </AdminDialog>
+
+      {/* Manage Assigned Products Modal */}
+      <AdminDialog
+        isOpen={Boolean(managingCategory)}
+        onClose={() => setManagingCategory(null)}
+        title={`Products in ${managingCategory?.name || ""}`}
+        description="Assign or unassign products for this category."
+      >
+        {managingCategory && (
+          <div className="space-y-4">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                Assigned ({assignedProducts.length})
+              </h4>
+              {assignedProducts.length === 0 ? (
+                <p className="text-xs text-stone-400">
+                  No products currently assigned.
+                </p>
+              ) : (
+                <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200">
+                  {assignedProducts.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between px-3 py-2 text-xs"
+                    >
+                      <span className="font-semibold text-stone-800 truncate">
+                        {p.name}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={updatingProduct === p.id}
+                        onClick={() => void handleAssignProduct(p.id, null)}
+                        className="rounded-lg border border-stone-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
+                Add Products
+              </h4>
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Search products by name or SKU..."
+                className="mb-2 w-full rounded-xl border border-stone-200 px-3 py-2 text-xs outline-none focus:border-[#bf1e2e]"
+              />
+              <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {unassignedProducts.slice(0, 25).map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between px-3 py-2 text-xs"
+                  >
+                    <span className="text-stone-700 truncate">{p.name}</span>
+                    <button
+                      type="button"
+                      disabled={updatingProduct === p.id}
+                      onClick={() =>
+                        void handleAssignProduct(p.id, managingCategory.id)
+                      }
+                      className="rounded-lg bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+                    >
+                      Assign
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </AdminDialog>
     </main>
   );
 }

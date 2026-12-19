@@ -242,6 +242,9 @@ export default function ProductsAdminPage() {
   const [categoryDescription, setCategoryDescription] = useState("");
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
+  const editorFormRef = useRef<HTMLFormElement | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<ProductForm>(blankForm);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
@@ -529,6 +532,45 @@ export default function ProductsAdminPage() {
     );
     setNotice("");
     setShowForm(true);
+    requestAnimationFrame(() => {
+      editorFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  async function confirmDeleteProduct() {
+    if (!deleteTarget || deletingProduct) return;
+    setDeletingProduct(true);
+    try {
+      const res = await fetch(`/api/admin/products/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        deleted?: boolean;
+        archived?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice(data.error || "Failed to delete product.");
+        return;
+      }
+      if (data.deleted) {
+        setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+        if (editing?.id === deleteTarget.id) setEditing(null);
+      } else if (data.archived) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === deleteTarget.id ? { ...p, is_active: false } : p,
+          ),
+        );
+      }
+      setNotice(data.message || "Product updated.");
+      setDeleteTarget(null);
+    } catch {
+      setNotice("Network error while deleting product.");
+    } finally {
+      setDeletingProduct(false);
+    }
   }
 
   function closeProductForm() {
@@ -1199,7 +1241,7 @@ export default function ProductsAdminPage() {
               </button>
             </div>
 
-            <form onSubmit={saveProduct} className="space-y-7">
+            <form ref={editorFormRef} onSubmit={saveProduct} className="space-y-7 scroll-mt-6">
               <section>
                 <h3 className="mb-4 text-base font-bold">Basic information</h3>
                 <div className="grid gap-5 md:grid-cols-2">
@@ -1677,7 +1719,7 @@ export default function ProductsAdminPage() {
                   />
                   <Toggle
                     title="Personalisation"
-                    detail="Allow custom artwork for this product — Uses the approved white Aatamaker 3D model and default door customization experience."
+                    detail="Allow custom artwork for this product — Uses the latest CALVIN Aatamaker 3D model with the current door customization experience."
                     checked={form.is_customisable}
                     onChange={(value) =>
                       setForm({
@@ -2536,6 +2578,14 @@ export default function ProductsAdminPage() {
                               <Pencil size={13} /> Edit
                             </button>
                             <button
+                              type="button"
+                              disabled={busy || deletingProduct}
+                              onClick={() => setDeleteTarget(product)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={13} /> Delete
+                            </button>
+                            <button
                               disabled={busy}
                               onClick={() => void togglePublished(product)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold hover:bg-white disabled:opacity-50"
@@ -2749,6 +2799,45 @@ export default function ProductsAdminPage() {
           void loadData();
         }}
       />
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="font-display text-lg font-bold text-stone-900">
+              Delete Product
+            </h3>
+            <p className="text-sm text-stone-600 leading-relaxed">
+              Are you sure you want to delete{" "}
+              <strong className="text-stone-900">{deleteTarget.name}</strong>?
+              This can affect the storefront. If this product is referenced by
+              historical orders, it will be archived instead to preserve order
+              history.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={deletingProduct}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingProduct}
+                onClick={() => void confirmDeleteProduct()}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingProduct ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ProductCustomizationStudioDialog
         isOpen={Boolean(customizationStudioProduct)}
