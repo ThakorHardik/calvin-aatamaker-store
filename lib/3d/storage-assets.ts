@@ -180,6 +180,10 @@ export function resolve3DModelGlbUrl(storagePathOrUrl?: string | null): string {
   if (!trimmed) {
     return DEFAULT_PERSONALISATION_MODEL.glbPath;
   }
+  // Map deleted legacy prototype path to the approved graphite-grey model
+  if (trimmed.includes("calvin-compact-01-prototype.glb")) {
+    return DEFAULT_PERSONALISATION_MODEL.glbPath;
+  }
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
     return trimmed;
   }

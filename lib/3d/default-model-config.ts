@@ -1,7 +1,7 @@
 import doorSpec from "@/public/door-master/calvin-door-print-spec-v2-refined.json";
 
 export const DEFAULT_PERSONALISATION_MODEL = {
-  glbPath: "/models/calvin-aatamaker-product-v2-door-refined.glb?v=white2",
+  glbPath: "/models/calvin-aatamaker-product-v2-door-refined.glb?v=graphite1",
   blendSourcePath: "/models/blender/calvin-aatamaker-product-v2-door-refined.blend",
   frontMeshName: "Front_Print_Surface",
   fixedLogoMeshName: "CALVIN_Fixed_Logo",

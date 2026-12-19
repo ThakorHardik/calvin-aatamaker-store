@@ -5,6 +5,13 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { isDevelopmentTestOrder } from "@/lib/orders/test-order";
 import { isTestMode, loadSimulatedTestOrder, listSimulatedTestOrders, saveSimulatedTestOrder } from "@/lib/test-guard";
+import {
+  CANONICAL_ORDER_STATUSES,
+  getAllowedNextStatuses,
+  isItemCustomized,
+  normalizeOrderStatus,
+  type CanonicalOrderStatus,
+} from "@/lib/orders/lifecycle";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,12 +20,10 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const ORDER_STATUSES = [
+  ...CANONICAL_ORDER_STATUSES,
   "pending",
-  "confirmed",
   "processing",
   "shipped",
-  "delivered",
-  "cancelled",
 ] as const;
 
 type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -269,8 +274,21 @@ export async function GET(request: Request) {
       return errorResponse("Order not found.", 404);
     }
 
+    let history: Array<Record<string, unknown>> = [];
+    const { data: historyRows, error: historyError } = await auth.adminClient
+      .from("order_status_history")
+      .select(
+        "id, order_id, previous_status, new_status, changed_by, changed_by_email, internal_note, customer_message, cancellation_reason, created_at"
+      )
+      .eq("order_id", targetId)
+      .order("created_at", { ascending: false });
+
+    if (!historyError && Array.isArray(historyRows)) {
+      history = historyRows;
+    }
+
     return NextResponse.json(
-      { order },
+      { order, history },
       {
         headers: {
           "Cache-Control": "private, no-store",
@@ -376,17 +394,34 @@ export async function PATCH(request: Request) {
   }
 
   const orderId = body.orderId;
-  const nextStatus = body.orderStatus;
+  const rawNextStatus = body.orderStatus;
+  const internalNote = body.internalNote;
+  const customerMessage = body.customerMessage;
+  const cancellationReason = body.cancellationReason;
+  const courierName = body.courierName;
+  const trackingNumber = body.trackingNumber;
+  const trackingUrl = body.trackingUrl;
+  const idempotencyKey = body.idempotencyKey;
+  const allowOverride = body.allowOverride;
 
   if (typeof orderId !== "string" || !UUID_PATTERN.test(orderId)) {
     return errorResponse("Invalid order ID.", 400);
   }
 
   if (
-    typeof nextStatus !== "string" ||
-    !ORDER_STATUSES.includes(nextStatus as OrderStatus)
+    typeof rawNextStatus !== "string" ||
+    !ORDER_STATUSES.includes(rawNextStatus as OrderStatus)
   ) {
     return errorResponse("Invalid order status.", 400);
+  }
+
+  const nextStatus: CanonicalOrderStatus = normalizeOrderStatus(rawNextStatus);
+
+  if (nextStatus === "cancelled") {
+    const reasonStr = typeof cancellationReason === "string" ? cancellationReason.trim() : "";
+    if (!reasonStr) {
+      return errorResponse("A cancellation reason is required when cancelling an order.", 400);
+    }
   }
 
   if (isTestMode(request)) {
@@ -407,7 +442,7 @@ export async function PATCH(request: Request) {
     }
   }
 
-  // 1. Fetch current order record
+  // 1. Fetch current order record & items
   const { data: existingOrder, error: orderLookupError } = await auth.adminClient
     .from("orders")
     .select("id, order_number, order_status, updated_at")
@@ -418,11 +453,36 @@ export async function PATCH(request: Request) {
     return errorResponse("Order not found.", 404);
   }
 
+  const currentCanonicalStatus = normalizeOrderStatus(existingOrder.order_status);
+  if (currentCanonicalStatus === nextStatus) {
+    return NextResponse.json({
+      order: existingOrder,
+      message: `Order is already ${nextStatus}.`,
+    });
+  }
+
+  const { data: existingItemsForCheck } = await auth.adminClient
+    .from("order_items")
+    .select("id, customisation_details")
+    .eq("order_id", orderId);
+
+  const hasCustomizedItems = Array.isArray(existingItemsForCheck)
+    ? existingItemsForCheck.some((item) => isItemCustomized(item.customisation_details))
+    : false;
+
+  const allowedNext = getAllowedNextStatuses(currentCanonicalStatus, hasCustomizedItems);
+  if (allowOverride !== true && !allowedNext.includes(nextStatus)) {
+    return errorResponse(
+      `Invalid status transition from "${currentCanonicalStatus}" to "${nextStatus}".`,
+      400,
+    );
+  }
+
   // 2. Test Order Fulfillment Restriction:
   // Development test orders are permanent audit fixtures and cannot be confirmed, processed,
   // shipped, or delivered. They may only remain pending or be marked cancelled.
   const isTest = isDevelopmentTestOrder(existingOrder);
-  if (isTest && (nextStatus === "confirmed" || nextStatus === "processing" || nextStatus === "shipped" || nextStatus === "delivered")) {
+  if (isTest && nextStatus !== "order_placed" && nextStatus !== "cancelled") {
     return errorResponse(
       "Development Test Order Restriction: This order is a verified development test record and cannot be confirmed, processed, shipped, or delivered. It may only remain pending or be marked cancelled.",
       400,
@@ -431,9 +491,14 @@ export async function PATCH(request: Request) {
 
   // 3. Manufacturing Safety Restriction:
   // Orders containing prototype demonstration personalizations (e.g. CALVIN-COMPACT-01)
-  // cannot be released to production CNC/press, shipping or delivery ("processing", "shipped", "delivered")
+  // cannot be released to production CNC/press, shipping or delivery
   // until factory caliper validation.
-  if (nextStatus === "processing" || nextStatus === "shipped" || nextStatus === "delivered") {
+  if (
+    nextStatus === "in_production" ||
+    nextStatus === "ready_for_dispatch" ||
+    nextStatus === "dispatched" ||
+    nextStatus === "delivered"
+  ) {
     const { data: existingItems, error: itemsError } = await auth.adminClient
       .from("order_items")
       .select("id, product_name, sku, customisation_details")
@@ -635,14 +700,32 @@ export async function PATCH(request: Request) {
     }
   }
 
+  const nowIso = new Date().toISOString();
+  const updatePayload: Record<string, unknown> = {
+    order_status: nextStatus,
+    updated_at: nowIso,
+  };
+
+  if (nextStatus === "dispatched") {
+    updatePayload.dispatched_at = nowIso;
+    if (typeof courierName === "string" && courierName.trim()) {
+      updatePayload.courier_name = courierName.trim();
+    }
+    if (typeof trackingNumber === "string" && trackingNumber.trim()) {
+      updatePayload.tracking_number = trackingNumber.trim();
+    }
+    if (typeof trackingUrl === "string" && trackingUrl.trim()) {
+      updatePayload.tracking_url = trackingUrl.trim();
+    }
+  } else if (nextStatus === "delivered") {
+    updatePayload.delivered_at = nowIso;
+  }
+
   const { data, error } = await auth.adminClient
     .from("orders")
-    .update({
-      order_status: nextStatus,
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq("id", orderId)
-    .select("id, order_number, order_status, updated_at")
+    .select("id, order_number, order_status, courier_name, tracking_number, tracking_url, dispatched_at, delivered_at, updated_at")
     .maybeSingle();
 
   if (error) {
@@ -653,6 +736,17 @@ export async function PATCH(request: Request) {
   if (!data) {
     return errorResponse("Order not found.", 404);
   }
+
+  // Record append-only status history (non-fatal if migration hasn't been applied yet)
+  await auth.adminClient.from("order_status_history").insert({
+    order_id: orderId,
+    previous_status: currentCanonicalStatus,
+    new_status: nextStatus,
+    internal_note: typeof internalNote === "string" && internalNote.trim() ? internalNote.trim() : null,
+    customer_message: typeof customerMessage === "string" && customerMessage.trim() ? customerMessage.trim() : null,
+    cancellation_reason: null,
+    idempotency_key: typeof idempotencyKey === "string" && idempotencyKey.trim() ? idempotencyKey.trim() : null,
+  });
 
   // Payment status is intentionally not changed by this endpoint.
   // Payment confirmation must come from verified payment processing.

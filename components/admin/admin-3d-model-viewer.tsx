@@ -57,7 +57,7 @@ export function Admin3DModelViewer({
   // ---------------------------------------------------------------------------
   // Camera Presets
   // ---------------------------------------------------------------------------
-  const setCameraPreset = useCallback((preset: "perspective" | "front" | "side" | "top") => {
+  const setCameraPreset = useCallback((preset: "perspective" | "front" | "rear" | "side" | "top") => {
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
@@ -74,6 +74,9 @@ export function Admin3DModelViewer({
         break;
       case "front":
         camera.position.set(0, targetY, dist);
+        break;
+      case "rear":
+        camera.position.set(0, targetY, -dist);
         break;
       case "side":
         camera.position.set(dist, targetY, 0);
@@ -199,100 +202,131 @@ export function Admin3DModelViewer({
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Load Model via GLTFLoader
+    // Load Model via fetch + GLTFLoader.parse for reliable binary validation
+    let cancelled = false;
     const loader = new GLTFLoader();
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        const root = gltf.scene;
-        modelRootRef.current = root;
-        scene.add(root);
 
-        // Compute Bounding Box
-        const bbox = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        bbox.getSize(size);
-        const center = new THREE.Vector3();
-        bbox.getCenter(center);
+    (async () => {
+      try {
+        const res = await fetch(modelUrl, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${modelUrl}`);
+        }
+        const buffer = await res.arrayBuffer();
+        if (buffer.byteLength < 12) {
+          throw new Error("GLB file is empty or truncated.");
+        }
+        const magic = new DataView(buffer).getUint32(0, true);
+        if (magic !== 0x46546c67) {
+          throw new Error("Invalid binary glTF header (expected glTF magic bytes).");
+        }
+        if (cancelled) return;
 
-        // Align model base to ground plane (y = 0)
-        root.position.y -= bbox.min.y;
+        loader.parse(
+          buffer,
+          "",
+          (gltf) => {
+            if (cancelled) return;
+            const root = gltf.scene;
+            modelRootRef.current = root;
+            scene.add(root);
 
-        const dimsMm = {
-          width: Math.round(size.x * 1000),
-          height: Math.round(size.y * 1000),
-          depth: Math.round(size.z * 1000),
-        };
-        setModelDimsMm(dimsMm);
-        if (onDimensionsDetected) onDimensionsDetected(dimsMm);
+            // Compute Bounding Box
+            const bbox = new THREE.Box3().setFromObject(root);
+            const size = new THREE.Vector3();
+            bbox.getSize(size);
+            const center = new THREE.Vector3();
+            bbox.getCenter(center);
 
-        // Position camera to fit object
-        const maxDim = Math.max(size.x, size.y, size.z);
-        controls.target.set(0, size.y * 0.5, 0);
-        camera.position.set(maxDim * 1.3, size.y * 0.65, maxDim * 1.5);
-        controls.update();
+            // Align model base to ground plane (y = 0)
+            root.position.y -= bbox.min.y;
 
-        // Inspect All Meshes
-        const foundMeshes: InspectedMeshInfo[] = [];
-        let totalTris = 0;
-        let meshIndex = 0;
+            const dimsMm = {
+              width: Math.round(size.x * 1000),
+              height: Math.round(size.y * 1000),
+              depth: Math.round(size.z * 1000),
+            };
+            setModelDimsMm(dimsMm);
+            if (onDimensionsDetected) onDimensionsDetected(dimsMm);
 
-        root.traverse((node) => {
-          if ((node as THREE.Mesh).isMesh) {
-            const mesh = node as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
+            // Position camera to fit object
+            const maxDim = Math.max(size.x, size.y, size.z);
+            controls.target.set(0, size.y * 0.5, 0);
+            camera.position.set(maxDim * 1.3, size.y * 0.65, maxDim * 1.5);
+            controls.update();
 
-            // Cache original material
-            originalMaterialsRef.current.set(mesh, mesh.material);
+            // Inspect All Meshes
+            const foundMeshes: InspectedMeshInfo[] = [];
+            let totalTris = 0;
+            let meshIndex = 0;
 
-            const geom = mesh.geometry;
-            const vertexCount = geom.attributes.position ? geom.attributes.position.count : 0;
-            const tris = geom.index ? geom.index.count / 3 : vertexCount / 3;
-            totalTris += Math.round(tris);
+            root.traverse((node) => {
+              if ((node as THREE.Mesh).isMesh) {
+                const mesh = node as THREE.Mesh;
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
 
-            const hasUv = !!geom.attributes.uv;
-            const attributes: string[] = [];
-            if (geom.attributes.position) attributes.push("POSITION");
-            if (geom.attributes.normal) attributes.push("NORMAL");
-            if (geom.attributes.uv) attributes.push("TEXCOORD_0");
+                // Cache original material
+                originalMaterialsRef.current.set(mesh, mesh.material);
 
-            let matName = "Default";
-            if (mesh.material) {
-              if (Array.isArray(mesh.material)) {
-                matName = mesh.material.map((m) => m.name || "unnamed").join(", ");
-              } else {
-                matName = mesh.material.name || "unnamed";
+                const geom = mesh.geometry;
+                const vertexCount = geom.attributes.position ? geom.attributes.position.count : 0;
+                const tris = geom.index ? geom.index.count / 3 : vertexCount / 3;
+                totalTris += Math.round(tris);
+
+                const hasUv = !!geom.attributes.uv;
+                const attributes: string[] = [];
+                if (geom.attributes.position) attributes.push("POSITION");
+                if (geom.attributes.normal) attributes.push("NORMAL");
+                if (geom.attributes.uv) attributes.push("TEXCOORD_0");
+
+                let matName = "Default";
+                if (mesh.material) {
+                  if (Array.isArray(mesh.material)) {
+                    matName = mesh.material.map((m) => m.name || "unnamed").join(", ");
+                  } else {
+                    matName = mesh.material.name || "unnamed";
+                  }
+                }
+
+                const friendly = getFriendlyLabelForMesh(mesh.name || `Mesh_${meshIndex}`);
+                foundMeshes.push({
+                  index: meshIndex++,
+                  name: mesh.name || `Mesh_${meshIndex}`,
+                  friendlyLabel: friendly.label,
+                  isPrintableCandidate: hasUv && friendly.isPrintableCandidate,
+                  isLogoCandidate: friendly.isLogoCandidate,
+                  materialName: matName,
+                  primitiveCount: 1,
+                  attributes,
+                });
               }
-            }
-
-            const friendly = getFriendlyLabelForMesh(mesh.name || `Mesh_${meshIndex}`);
-            foundMeshes.push({
-              index: meshIndex++,
-              name: mesh.name || `Mesh_${meshIndex}`,
-              friendlyLabel: friendly.label,
-              isPrintableCandidate: hasUv && friendly.isPrintableCandidate,
-              isLogoCandidate: friendly.isLogoCandidate,
-              materialName: matName,
-              primitiveCount: 1,
-              attributes,
             });
+
+            setTriangleCount(totalTris);
+            setInspectedMeshes(foundMeshes);
+            if (onMeshesInspected) onMeshesInspected(foundMeshes);
+
+            setLoading(false);
+          },
+          (err) => {
+            if (cancelled) return;
+            console.error("Admin 3D Viewer GLB parse error:", err);
+            setLoadError("Failed to parse and display 3D model asset. Verify valid binary glTF structure.");
+            setLoading(false);
           }
-        });
-
-        setTriangleCount(totalTris);
-        setInspectedMeshes(foundMeshes);
-        if (onMeshesInspected) onMeshesInspected(foundMeshes);
-
-        setLoading(false);
-      },
-      undefined,
-      (err) => {
-        console.error("Admin 3D Viewer GLB loading error:", err);
-        setLoadError("Failed to parse and display 3D model asset. Verify valid binary glTF structure.");
+        );
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Admin 3D Viewer fetch error:", err);
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load 3D model asset."
+        );
         setLoading(false);
       }
-    );
+    })();
 
     // Click to Select Mesh via Raycasting
     const handleCanvasClick = (event: MouseEvent) => {
@@ -339,6 +373,7 @@ export function Admin3DModelViewer({
     // Cleanup
     const origMats = originalMaterialsRef.current;
     return () => {
+      cancelled = true;
       isRunning = false;
       ro.disconnect();
       canvas.removeEventListener("click", handleCanvasClick);

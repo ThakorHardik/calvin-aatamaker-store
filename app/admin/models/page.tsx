@@ -54,6 +54,7 @@ export default function AdminModelsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [modelViewFilter, setModelViewFilter] = useState<"active" | "archived" | "all">("active");
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -697,9 +698,42 @@ export default function AdminModelsPage() {
         </div>
       )}
 
+      {/* Active vs Archived Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 shadow-2xs">
+          {(
+            [
+              { key: "active", label: `Active (${models.filter((m) => m.is_active !== false && m.status !== "archived").length})` },
+              { key: "archived", label: `Archived / Legacy (${models.filter((m) => m.is_active === false || m.status === "archived").length})` },
+              { key: "all", label: `All (${models.length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setModelViewFilter(tab.key)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                modelViewFilter === tab.key
+                  ? "bg-stone-900 text-white"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Models Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {models.map((model) => {
+        {models
+          .filter((m) => {
+            const isArchived = m.is_active === false || m.status === "archived";
+            if (modelViewFilter === "active") return !isArchived;
+            if (modelViewFilter === "archived") return isArchived;
+            return true;
+          })
+          .map((model) => {
           const s = surfaces[model.id];
           const prod = products.find((p) => p.id === model.product_id);
 

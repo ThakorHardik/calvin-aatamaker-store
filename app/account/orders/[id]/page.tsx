@@ -20,6 +20,13 @@ import { createClient } from "@/lib/supabase/server";
 import StorefrontHeader from "@/components/storefront-header";
 import StorefrontFooter from "@/components/storefront-footer";
 import { resolveCustomizationAssetUrl } from "@/lib/3d/storage-assets";
+import {
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_STYLES,
+  getProgressStages,
+  isItemCustomized,
+  normalizeOrderStatus,
+} from "@/lib/orders/lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -50,56 +57,18 @@ function formatDate(isoString: string) {
 }
 
 function getOrderStatusBadge(status: string) {
-  switch (status?.toLowerCase()) {
-    case "delivered":
-      return {
-        label: "Delivered",
-        classes: "bg-emerald-50 text-emerald-800 border-emerald-200",
-        icon: CheckCircle2,
-      };
-    case "shipped":
-      return {
-        label: "Shipped",
-        classes: "bg-cyan-50 text-cyan-800 border-cyan-200",
-        icon: Truck,
-      };
-    case "processing":
-      return {
-        label: "Processing",
-        classes: "bg-indigo-50 text-indigo-800 border-indigo-200",
-        icon: Clock,
-      };
-    case "confirmed":
-      return {
-        label: "Confirmed",
-        classes: "bg-blue-50 text-blue-800 border-blue-200",
-        icon: CheckCircle2,
-      };
-    case "pending":
-      return {
-        label: "Pending Confirmation",
-        classes: "bg-amber-50 text-amber-800 border-amber-200",
-        icon: Clock,
-      };
-    case "cancelled":
-      return {
-        label: "Cancelled",
-        classes: "bg-stone-100 text-stone-700 border-stone-200",
-        icon: AlertCircle,
-      };
-    case "refunded":
-      return {
-        label: "Refunded",
-        classes: "bg-purple-50 text-purple-800 border-purple-200",
-        icon: AlertCircle,
-      };
-    default:
-      return {
-        label: status || "Unknown",
-        classes: "bg-stone-100 text-stone-800 border-stone-200",
-        icon: Clock,
-      };
-  }
+  const norm = normalizeOrderStatus(status);
+  const label = ORDER_STATUS_LABELS[norm];
+  const classes = ORDER_STATUS_STYLES[norm];
+  const icon =
+    norm === "delivered" || norm === "confirmed"
+      ? CheckCircle2
+      : norm === "dispatched" || norm === "ready_for_dispatch"
+        ? Truck
+        : norm === "cancelled"
+          ? AlertCircle
+          : Clock;
+  return { label, classes, icon };
 }
 
 function getPaymentStatusBadge(status: string) {
