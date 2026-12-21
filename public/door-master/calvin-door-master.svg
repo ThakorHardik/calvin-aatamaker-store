@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 755" width="440mm" height="755mm">
+  <!-- 1 unit = 1 mm (Provisional estimate derived from CALVIN reference) -->
+  <g id="door-outer-shape">
+    <rect x="0" y="0" width="440" height="755" rx="4" fill="#111114" stroke="#2C2C32" stroke-width="2" />
+  </g>
+
+  <g id="door-borders">
+    <rect x="4" y="4" width="432" height="747" rx="2" fill="none" stroke="#3F3F46" stroke-width="1" />
+  </g>
+
+  <g id="upper-recessed-opening">
+    <!-- Handleless drawer-style finger-pull cavity -->
+    <rect x="6" y="6" width="428" height="36" rx="2" fill="#070709" stroke="#27272A" stroke-width="1" />
+    <text x="220" y="28" fill="#71717A" font-family="sans-serif" font-size="10" text-anchor="middle">
+      PROTECTED: UPPER RECESSED FINGER-PULL (NO ARTWORK)
+    </text>
+  </g>
+
+  <g id="printable-area">
+    <rect x="12" y="50" width="416" height="693" fill="none" stroke="#22C55E" stroke-width="1.5" stroke-dasharray="6 4" />
+  </g>
+
+  <g id="protected-regions">
+    <!-- Fixed CALVIN Logo Protected Zone -->
+    <rect x="315" y="64" width="100" height="44" rx="4" fill="#C82026" fill-opacity="0.15" stroke="#C82026" stroke-width="1.5" stroke-dasharray="4 3" />
+  </g>
+
+  <g id="calvin-logo-layer">
+    <image href="/images/calvin-aatamaker-logo.png" x="320" y="68" width="90" height="36" preserveAspectRatio="xMidYMid meet" />
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 880" width="480mm" height="880mm">
+  <!-- Full Front Elevation Reference (480 x 880 mm overall including wheels) -->
+  <g id="top-assembly">
+    <rect x="0" y="0" width="480" height="30" rx="2" fill="#1E1E22" stroke="#3F3F46" stroke-width="1.5" />
+  </g>
+
+  <g id="cabinet-front-frame">
+    <rect x="0" y="30" width="480" height="790" fill="#18181B" stroke="#27272A" stroke-width="1.5" />
+  </g>
+
+  <g id="front-door">
+    <rect x="20" y="36" width="440" height="755" rx="3" fill="#111114" stroke="#2C2C32" stroke-width="1.5" />
+    <!-- Elongated tapered horizontal finger-pull recess -->
+    <path
+      d="M 76 40 L 404 40 L 374 68 Q 368 73 360 73 L 120 73 Q 112 73 106 68 Z"
+      fill="#070709"
+      stroke="#27272A"
+      stroke-width="1.2"
+    />
+    <image href="/images/calvin-aatamaker-logo.png" x="340" y="104" width="90" height="36" preserveAspectRatio="xMidYMid meet" />
+  </g>
+
+  <g id="bottom-base">
+    <rect x="12" y="794" width="456" height="26" fill="#141417" stroke="#27272A" stroke-width="1" />
+  </g>
+
+  <g id="caster-wheels">
+    <rect x="34" y="820" width="48" height="60" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.5" />
+    <rect x="398" y="820" width="48" height="60" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.5" />
+  </g>
+</svg>

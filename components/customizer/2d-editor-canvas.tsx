@@ -1001,11 +1001,10 @@ export function EditorCanvas({
                   }
                 }}
                 data-board-container="true"
-                className="relative w-full max-w-[340px] min-w-[240px] mx-auto rounded-md overflow-hidden select-none"
+                className="relative w-full max-w-[320px] sm:max-w-[340px] min-w-[240px] mx-auto rounded-md overflow-hidden select-none"
             style={{
               backgroundColor,
               aspectRatio: "480 / 880",
-              maxHeight: "620px",
             }}
             onClick={(e) => {
               // Clear selection only when clicking empty board space
@@ -1041,7 +1040,7 @@ export function EditorCanvas({
               data-testid="official-calvin-logo"
               src="/images/calvin-aatamaker-logo.png"
               alt="CALVIN"
-              className="pointer-events-none select-none absolute right-[10.25%] top-[11.2%] z-30 w-[18.75%] h-auto object-contain rounded-[2px] shadow-xs"
+              className="pointer-events-none select-none absolute right-[8.5%] top-[9.8%] z-30 w-[18.75%] h-auto object-contain rounded-[2px] shadow-xs"
               draggable={false}
             />
             {/* Subtle Matte Powder-Coat Texture Background */}

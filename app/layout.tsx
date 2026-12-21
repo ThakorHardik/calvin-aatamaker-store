@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { CompareProvider } from "@/components/compare/compare-provider";
 
 export const metadata: Metadata = {
   title: "Calvin Aatamaker | Fresh flour, made at home",
@@ -15,7 +16,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <CompareProvider>{children}</CompareProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

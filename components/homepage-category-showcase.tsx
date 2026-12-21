@@ -66,8 +66,8 @@ export default function HomepageCategoryShowcase({
           </p>
         </div>
 
-        {/* Open Borderless Editorial Category Grid */}
-        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 sm:gap-10">
+        {/* Centered Two-Column Category Grid */}
+        <div className="mx-auto max-w-4xl grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-8 items-stretch">
           {activeCategories.map((category) => {
             const countLabel =
               category.product_count > 0
@@ -80,16 +80,16 @@ export default function HomepageCategoryShowcase({
               <Link
                 key={category.id}
                 href={`/categories/${category.slug}`}
-                className="group flex flex-col items-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026] rounded-xl p-2"
+                className="group min-w-0 flex h-full flex-col overflow-hidden rounded-xl border border-[#EAE3D8] bg-white shadow-xs transition-all duration-300 hover:border-[#B18D60]/70 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
               >
-                {/* Unboxed Category Artwork */}
-                <div className="aspect-[4/3] w-full flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+                {/* Category Artwork */}
+                <div className="aspect-[4/3] w-full flex items-center justify-center bg-[#FAF8F4]/70 overflow-hidden border-b border-[#EAE3D8]/70">
                   {category.image_url ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={category.image_url}
                       alt={category.name}
-                      className="h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-105"
+                      className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
                       loading="lazy"
                     />
                   ) : (
@@ -100,8 +100,8 @@ export default function HomepageCategoryShowcase({
                 </div>
 
                 {/* Category Name, Count & Minimal Arrow */}
-                <div className="mt-3 flex flex-col items-center">
-                  <h3 className="text-base sm:text-lg font-semibold text-[#1E2420] group-hover:text-[#C82026] transition-colors leading-snug">
+                <div className="flex flex-1 flex-col items-center justify-center p-4 sm:p-6 text-center">
+                  <h3 className="text-sm sm:text-lg font-semibold text-[#1E2420] group-hover:text-[#C82026] transition-colors leading-snug">
                     {category.name}
                   </h3>
                   <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#6D746F] group-hover:text-[#C82026] transition-colors">

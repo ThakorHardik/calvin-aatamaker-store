@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { StandardFeatureIcon } from "@/components/storefront/standard-feature-icon";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -393,20 +394,18 @@ export default function HomepageStandardFeatures({
     return (
       <div
         key={item.id}
-        className={`group relative flex items-center gap-4.5 rounded-2xl border border-[#EBE3D5] bg-white/95 p-5 shadow-[0_4px_20px_-4px_rgba(20,18,17,0.04),0_2px_6px_-2px_rgba(20,18,17,0.02)] backdrop-blur-xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#BD2031]/30 hover:shadow-[0_12px_28px_-6px_rgba(20,18,17,0.08),0_4px_12px_-2px_rgba(20,18,17,0.04)] ${entryClass} ${delayClass} ${
-          side === "left" ? "lg:flex-row-reverse lg:text-right" : "lg:flex-row lg:text-left"
-        }`}
+        className={`group relative flex flex-row items-center gap-4 sm:gap-5 rounded-2xl border border-[#EBE3D5] bg-white/95 p-5 shadow-[0_4px_20px_-4px_rgba(20,18,17,0.04),0_2px_6px_-2px_rgba(20,18,17,0.02)] backdrop-blur-xs transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#BD2031]/30 hover:shadow-[0_12px_28px_-6px_rgba(20,18,17,0.08),0_4px_12px_-2px_rgba(20,18,17,0.04)] text-left ${entryClass} ${delayClass}`}
       >
         {/* Desktop Animated Connector with Traveling Pulse */}
         <div className={`hidden lg:block ${side === "left" ? styles.connectorTrackLeft : styles.connectorTrackRight}`} aria-hidden="true" />
 
-        {/* Dedicated Animated Icon Container */}
-        {renderFeatureIconWithAnimation(item, theme)}
+        {/* Dedicated Animated GIF (Left) */}
+        <StandardFeatureIcon title={item.title} theme={theme} />
 
-        {/* Text Details */}
+        {/* Text Details (Right) */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 justify-start">
-            <h4 className="text-[15px] font-bold tracking-tight text-[#141211] group-hover:text-[#BD2031] transition-colors truncate">
+            <h4 className="text-[15px] sm:text-base font-bold tracking-tight text-[#141211] group-hover:text-[#BD2031] transition-colors">
               {item.title}
             </h4>
           </div>
@@ -421,7 +420,7 @@ export default function HomepageStandardFeatures({
   return (
     <section
       id="standard-features"
-      className="relative z-10 border-b border-[#EAE3D8] bg-[#FAF8F5] px-5 py-18 sm:py-24 lg:py-28 overflow-hidden"
+      className="relative z-10 border-b border-[#EAE3D8] bg-[#FAF8F5] px-4 sm:px-5 py-8 sm:py-10 lg:py-12 overflow-hidden"
       aria-labelledby="standard-features-heading"
       tabIndex={0}
       onMouseEnter={() => setIsPaused(true)}
@@ -453,20 +452,20 @@ export default function HomepageStandardFeatures({
 
       <div className="relative mx-auto max-w-7xl">
         {/* Section Header */}
-        <div className={`mx-auto max-w-3xl text-center mb-14 sm:mb-18 lg:mb-20 ${styles.entryFadeUp}`}>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BD2031]/20 bg-[#BD2031]/5 px-3.5 py-1.5 text-[11px] font-bold tracking-widest uppercase text-[#BD2031] shadow-2xs">
+        <div className={`mx-auto max-w-2xl text-center mb-5 sm:mb-7 lg:mb-8 ${styles.entryFadeUp}`}>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BD2031]/20 bg-[#BD2031]/5 px-3.5 py-1 text-[11px] font-bold tracking-widest uppercase text-[#BD2031] shadow-2xs">
             <Sparkles size={12} className="text-[#BD2031]" />
             <span>{badge}</span>
           </span>
 
           <h2
             id="standard-features-heading"
-            className="mt-4 font-serif text-3xl font-bold tracking-tight text-[#141211] sm:text-4xl lg:text-5xl"
+            className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#141211] sm:text-4xl lg:text-5xl"
           >
             {headline}
           </h2>
 
-          <p className="mt-3.5 text-sm sm:text-base text-[#5E5854] leading-relaxed max-w-2xl mx-auto">
+          <p className="mt-1.5 text-sm sm:text-base text-[#5E5854] leading-relaxed max-w-xl mx-auto">
             {subtitle}
           </p>
         </div>
@@ -481,15 +480,15 @@ export default function HomepageStandardFeatures({
           </div>
 
           {/* Central Showcase Column (Aatamaker Hero Stage) */}
-          <div className={`lg:col-span-4 flex flex-col items-center justify-center text-center px-2 ${styles.entryFadeUp}`}>
-            <div className="relative w-full max-w-[360px] flex flex-col items-center">
+          <div className={`lg:col-span-4 flex flex-col items-center justify-center text-center px-1 ${styles.entryFadeUp}`}>
+            <div className="relative w-full max-w-[460px] flex flex-col items-center">
               {/* Radial Backdrop Aura */}
               <div
-                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[280px] h-[340px] rounded-full bg-radial from-[#BD2031]/12 via-[#E6D7C3]/20 to-transparent blur-2xl pointer-events-none ${styles.pedestalGlowRing}`}
+                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] h-[380px] rounded-full bg-radial from-[#BD2031]/12 via-[#E6D7C3]/20 to-transparent blur-2xl pointer-events-none ${styles.pedestalGlowRing}`}
               />
 
               {/* Central Floating Product Stage with Side Arrows */}
-              <div className="relative z-10 flex w-full items-center justify-center px-10">
+              <div className="relative z-10 flex w-full items-center justify-center px-6">
                 {slides.length > 1 && (
                   <button
                     type="button"
@@ -501,13 +500,13 @@ export default function HomepageStandardFeatures({
                   </button>
                 )}
 
-                <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
+                <div className={`relative z-10 w-full flex items-start justify-center ${styles.floatingProduct}`}>
                   <Image
                     src={productImage}
                     alt={imageAlt}
-                    width={400}
-                    height={520}
-                    className="max-h-[390px] w-auto object-contain drop-shadow-[0_22px_30px_rgba(20,18,17,0.22)] transition-transform duration-500 hover:scale-103"
+                    width={560}
+                    height={680}
+                    className="max-h-[540px] w-full object-contain mix-blend-multiply drop-shadow-[0_22px_30px_rgba(20,18,17,0.18)] lg:translate-y-[64px] transition-transform duration-500 hover:scale-103"
                     priority={false}
                     onError={() => {
                       if (selectedSlideImage) {
@@ -615,12 +614,12 @@ export default function HomepageStandardFeatures({
            ========================================================================= */}
         <div className="lg:hidden flex flex-col items-center">
           {/* Central Machine Showcase */}
-          <div className={`relative w-full max-w-[280px] sm:max-w-[320px] mb-12 flex flex-col items-center text-center ${styles.entryFadeUp}`}>
+          <div className={`relative w-full max-w-[420px] sm:max-w-[480px] mb-8 flex flex-col items-center text-center ${styles.entryFadeUp}`}>
             {/* Ambient Background Aura */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-radial from-[#BD2031]/10 via-[#E6D7C3]/15 to-transparent blur-xl pointer-events-none" />
 
             {/* Floating Machine Image with Side Arrows */}
-            <div className="relative z-10 flex w-full items-center justify-center px-10">
+            <div className="relative z-10 flex w-full items-center justify-center px-2 sm:px-3">
               {slides.length > 1 && (
                 <button
                   type="button"
@@ -632,13 +631,13 @@ export default function HomepageStandardFeatures({
                 </button>
               )}
 
-              <div className={`relative z-10 w-full aspect-3/4 flex items-center justify-center p-2 ${styles.floatingProduct}`}>
+              <div className={`relative z-10 w-full aspect-3/4 flex items-end justify-center pb-0 ${styles.floatingProduct}`}>
                 <Image
                   src={productImage}
                   alt={imageAlt}
-                  width={320}
-                  height={420}
-                  className="max-h-[310px] w-auto object-contain drop-shadow-[0_18px_24px_rgba(20,18,17,0.18)]"
+                  width={520}
+                  height={640}
+                  className="max-h-[520px] sm:max-h-[560px] w-full object-contain mix-blend-multiply drop-shadow-[0_18px_24px_rgba(20,18,17,0.16)] translate-y-[18px]"
                   onError={() => {
                     if (selectedSlideImage) {
                       setFailedImageUrls((prev) => ({ ...prev, [selectedSlideImage]: true }));
@@ -661,7 +660,7 @@ export default function HomepageStandardFeatures({
 
             {/* Floor Shadow */}
             <div
-              className={`mt-1.5 h-3.5 w-44 rounded-[100%] bg-stone-900/18 blur-xs ${styles.pedestalShadow}`}
+              className={`mt-3 mb-2 h-3.5 w-48 rounded-[100%] bg-stone-900/18 blur-xs ${styles.pedestalShadow}`}
               aria-hidden="true"
             />
 
@@ -728,29 +727,7 @@ export default function HomepageStandardFeatures({
 
           {/* Refined Features Grid */}
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {features.map((item, idx) => {
-              const theme = detectFeatureTheme(item);
-              const delayClass = delayClasses[idx % delayClasses.length];
-
-              return (
-                <div
-                  key={item.id}
-                  className={`flex items-center gap-4 rounded-2xl border border-[#EBE3D5] bg-white/95 p-4.5 shadow-[0_4px_16px_-4px_rgba(20,18,17,0.04)] backdrop-blur-xs transition-all duration-300 hover:border-[#BD2031]/30 hover:shadow-md ${styles.entryFadeUp} ${delayClass}`}
-                >
-                  {/* Icon Container with Micro-Animation */}
-                  {renderFeatureIconWithAnimation(item, theme)}
-
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-[14px] font-bold text-[#141211] truncate">
-                      {item.title}
-                    </h4>
-                    <p className="mt-0.5 text-xs text-[#635C57] leading-relaxed">
-                      {item.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+            {features.map((item, idx) => renderFeatureCard(item, "left", idx))}
           </div>
         </div>
       </div>

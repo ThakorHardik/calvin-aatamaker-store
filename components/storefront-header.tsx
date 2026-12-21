@@ -2,20 +2,31 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  DEFAULT_GLOBAL_SITE_SETTINGS,
+  getGlobalSiteSettings,
+  type GlobalSiteSettings,
+} from "@/lib/support-contact";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Headphones,
+  MessageCircle,
+  ArrowLeftRight,
+  Phone,
+  ShieldCheck,
+  Truck,
   Menu,
   Search,
-  ShieldCheck,
   ShoppingBag,
-  Truck,
   User,
   X,
   ChevronDown,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useCompare } from "@/components/compare/compare-provider";
 
 type StorefrontHeaderProps = {
   cartCount?: number;
@@ -42,6 +53,7 @@ export default function StorefrontHeader({
 }: StorefrontHeaderProps) {
   const pathname = usePathname();
 
+  const { compareCount } = useCompare();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerTop, setDrawerTop] = useState(76);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -129,7 +141,27 @@ export default function StorefrontHeader({
   const displayedCartCount = cartCount ?? storedCartCount;
   const homePrefix = pathname === "/" ? "" : "/";
 
-  const contactPhone = (settings?.contactPhone as string) || "+91 98765 43210";
+  const [globalSettings, setGlobalSettings] = useState<GlobalSiteSettings>(
+    DEFAULT_GLOBAL_SITE_SETTINGS
+  );
+
+  useEffect(() => {
+    void getGlobalSiteSettings().then(setGlobalSettings);
+    const onSettingsUpdated = () => {
+      void getGlobalSiteSettings().then(setGlobalSettings);
+    };
+    window.addEventListener("calvin-settings-updated", onSettingsUpdated);
+    return () => {
+      window.removeEventListener("calvin-settings-updated", onSettingsUpdated);
+    };
+  }, []);
+
+  const contactPhone = globalSettings.supportPhone;
+  const whatsappHref = buildWhatsAppHref(
+    globalSettings.whatsappNumber,
+    globalSettings.supportPhone,
+    globalSettings.whatsappDefaultMessage
+  );
   const contactEmail = (settings?.contactEmail as string) || "care@calvinaatamaker.com";
 
   const [announcement, setAnnouncement] = useState({
@@ -187,7 +219,26 @@ export default function StorefrontHeader({
       }
     }
 
+    async function loadNavFromSupabase() {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase
+          .from("store_settings")
+          .select("value, setting_value")
+          .eq("setting_key", "store_navigation_menus")
+          .eq("is_public", true)
+          .maybeSingle();
+        const payload = (data?.value || data?.setting_value) as Record<string, unknown> | null;
+        if (payload && Array.isArray(payload.headerLinks) && payload.headerLinks.length > 0) {
+          setCustomNavLinks(payload.headerLinks as Parameters<typeof setCustomNavLinks>[0]);
+        }
+      } catch {
+        // Fallback to local/default
+      }
+    }
+
     loadCMS();
+    void loadNavFromSupabase();
     window.addEventListener("storage", loadCMS);
     window.addEventListener("calvin-settings-updated", loadCMS);
     window.addEventListener("calvin-nav-updated", loadCMS);
@@ -457,16 +508,44 @@ export default function StorefrontHeader({
             </button>
           </form>
 
-          {/* Right: Customer Support (Desktop) + Mobile/Tablet Actions */}
-          <div className="flex items-center gap-3">
-            <div className="hidden lg:flex items-center gap-2.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3.5 py-2">
-              <Headphones size={18} className="text-[#C82026] shrink-0" />
-              <div className="leading-tight text-left">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#737373]">
-                  Customer Support
-                </p>
-                <p className="text-xs font-semibold text-[#252525]">{contactPhone}</p>
-              </div>
+          {/* Right: Account, Cart + Mobile Controls */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <Link
+                href={isAuthenticated ? "/account" : "/login"}
+                aria-label={isAuthenticated ? "My Account" : "Sign In"}
+                title={isAuthenticated ? "My Account" : "Sign In"}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#EEEEEE] bg-white text-[#252525] hover:border-[#C82026]/40 hover:bg-[#FFF8F7] hover:text-[#C82026] transition-colors"
+              >
+                <User size={18} />
+              </Link>
+
+              {onOpenCart ? (
+                <button
+                  type="button"
+                  onClick={onOpenCart}
+                  aria-label="Open shopping cart"
+                  title="Shopping Cart"
+                  className="relative inline-flex h-10 items-center gap-1.5 rounded-full border border-[#EEEEEE] bg-white px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026]/40 hover:bg-[#FFF8F7] hover:text-[#C82026] transition-colors cursor-pointer"
+                >
+                  <ShoppingBag size={17} />
+                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+                    {displayedCartCount}
+                  </span>
+                </button>
+              ) : (
+                <Link
+                  href="/cart"
+                  aria-label="Shopping cart"
+                  title="Shopping Cart"
+                  className="relative inline-flex h-10 items-center gap-1.5 rounded-full border border-[#EEEEEE] bg-white px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026]/40 hover:bg-[#FFF8F7] hover:text-[#C82026] transition-colors"
+                >
+                  <ShoppingBag size={17} />
+                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+                    {displayedCartCount}
+                  </span>
+                </Link>
+              )}
             </div>
 
             {/* Mobile/Tablet Search Toggle */}
@@ -478,32 +557,6 @@ export default function StorefrontHeader({
             >
               {searchOpen ? <X size={18} /> : <Search size={18} />}
             </button>
-
-            {/* Mobile/Tablet Cart Button */}
-            {onOpenCart ? (
-              <button
-                type="button"
-                onClick={onOpenCart}
-                aria-label="Open shopping cart"
-                className="relative inline-flex lg:hidden h-10 items-center gap-1.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026] transition-colors"
-              >
-                <ShoppingBag size={17} className="text-[#C82026]" />
-                <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {displayedCartCount}
-                </span>
-              </button>
-            ) : (
-              <Link
-                href="/cart"
-                aria-label="Shopping cart"
-                className="relative inline-flex lg:hidden h-10 items-center gap-1.5 rounded-lg border border-[#EEEEEE] bg-[#FFF8F7] px-3 text-xs font-semibold text-[#252525] hover:border-[#C82026] transition-colors"
-              >
-                <ShoppingBag size={17} className="text-[#C82026]" />
-                <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {displayedCartCount}
-                </span>
-              </Link>
-            )}
 
             {/* Mobile/Tablet Hamburger */}
             <button
@@ -551,12 +604,12 @@ export default function StorefrontHeader({
           <div className="mx-auto flex max-w-7xl items-center justify-between px-3 lg:px-4 xl:px-8 h-12">
             <nav
               id="storefront-main-navigation"
-              className="flex items-center gap-2 lg:gap-3 xl:gap-7 text-[11px] xl:text-xs"
+              className="flex w-full items-center justify-between gap-2 lg:gap-4 xl:gap-7 text-xs xl:text-[13px]"
               aria-label="Main navigation"
             >
               <Link
                 href="/"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                className={`whitespace-nowrap font-semibold tracking-wide transition-colors hover:text-white/80 ${
                   pathname === "/" ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
@@ -588,7 +641,7 @@ export default function StorefrontHeader({
                 </button>
 
                 {categoriesOpen && (
-                  <div className="fixed left-1/2 -translate-x-1/2 top-[116px] z-50 w-[min(94vw,940px)] max-h-[min(76vh,540px)] overflow-hidden rounded-2xl border border-[#E5E0D8] bg-white shadow-2xl flex">
+                  <div className="fixed left-1/2 -translate-x-1/2 top-[116px] z-50 w-[min(94vw,1000px)] max-h-[min(78vh,580px)] overflow-hidden rounded-2xl border border-[#E5E0D8] bg-white shadow-2xl flex flex-col">
                     {(() => {
                       const mainCats = categories.filter((c) => !c.parent_id);
                       const selectedMain =
@@ -613,72 +666,95 @@ export default function StorefrontHeader({
 
                       return (
                         <>
-                          {/* LEFT PANE: Main Categories */}
-                          <div className="w-64 shrink-0 border-r border-[#EEEEEE] bg-[#FAF8F4] p-3 overflow-y-auto space-y-1">
-                            <p className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8E6F4E]">
+                          <div className="flex flex-1 min-h-0 overflow-hidden">
+                          {/* LEFT PANE: Main Category Showcase Panels */}
+                          <div className="w-[300px] xl:w-[340px] shrink-0 border-r border-[#EAE4DC] bg-[#FAF8F4] p-4 overflow-y-auto space-y-3">
+                            <p className="px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#8E6F4E]">
                               Main Categories
                             </p>
-                            {mainCats.map((cat) => {
-                              const isSelected = selectedMain?.id === cat.id;
-                              const hasChildren = categories.some((s) => s.parent_id === cat.id);
-                              return (
-                                <Link
-                                  key={cat.id}
-                                  href={`/categories/${cat.slug}`}
-                                  onMouseEnter={() => setActiveMegaCatId(cat.id)}
-                                  onFocus={() => setActiveMegaCatId(cat.id)}
-                                  onClick={() => setCategoriesOpen(false)}
-                                  className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
-                                    isSelected
-                                      ? "bg-[#FFF5F5] text-[#C82026] border border-[#F3D2D4]"
-                                      : "text-[#1E2420] hover:bg-white hover:text-[#C82026]"
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="h-8 w-8 shrink-0 overflow-hidden flex items-center justify-center">
+                            <div className="grid grid-cols-1 gap-3">
+                              {mainCats.map((cat) => {
+                                const isSelected = selectedMain?.id === cat.id;
+                                const hasChildren = categories.some((s) => s.parent_id === cat.id);
+                                return (
+                                  <Link
+                                    key={cat.id}
+                                    href={`/categories/${cat.slug}`}
+                                    onMouseEnter={() => setActiveMegaCatId(cat.id)}
+                                    onFocus={() => setActiveMegaCatId(cat.id)}
+                                    onClick={() => setCategoriesOpen(false)}
+                                    className={`group flex flex-col overflow-hidden rounded-xl border transition-all duration-200 ${
+                                      isSelected
+                                        ? "border-[#C82026]/40 bg-white shadow-sm ring-1 ring-[#C82026]/15"
+                                        : "border-[#E8E2D9] bg-white/80 hover:border-[#C82026]/30 hover:bg-white hover:shadow-sm"
+                                    }`}
+                                  >
+                                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F4EFE7] p-3 flex items-center justify-center">
                                       {cat.imageUrl ? (
                                         // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-contain" />
+                                        <img
+                                          src={cat.imageUrl}
+                                          alt={cat.name}
+                                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                                        />
                                       ) : (
-                                        <span className="text-[9px] font-bold text-[#C82026]">
+                                        <span className="text-xs font-bold tracking-widest text-[#8E6F4E]">
                                           {cat.name.slice(0, 2).toUpperCase()}
                                         </span>
                                       )}
                                     </div>
-                                    <span className="leading-snug break-words text-[#1E2420]">{cat.name}</span>
-                                  </div>
-                                  {hasChildren && (
-                                    <ChevronDown size={13} className="-rotate-90 shrink-0 opacity-60" />
-                                  )}
-                                </Link>
-                              );
-                            })}
+                                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-t border-[#F0EAE1]">
+                                      <span
+                                        className={`text-xs font-bold tracking-wide transition-colors ${
+                                          isSelected
+                                            ? "text-[#C82026]"
+                                            : "text-[#1E2420] group-hover:text-[#C82026]"
+                                        }`}
+                                      >
+                                        {cat.name}
+                                      </span>
+                                      {hasChildren && (
+                                        <ChevronDown
+                                          size={14}
+                                          className={`-rotate-90 shrink-0 transition-transform duration-200 ${
+                                            isSelected
+                                              ? "text-[#C82026] translate-x-0.5"
+                                              : "text-[#8E6F4E] group-hover:text-[#C82026] group-hover:translate-x-0.5"
+                                          }`}
+                                        />
+                                      )}
+                                    </div>
+                                  </Link>
+                                );
+                              })}
+                            </div>
                           </div>
 
                           {/* RIGHT PANE: Subcategories with Images */}
-                          <div className="flex-1 p-5 overflow-y-auto bg-white">
+                          <div className="flex-1 p-6 overflow-y-auto bg-white flex flex-col">
                             {selectedMain && (
                               <>
-                                <div className="flex items-center justify-between gap-4 pb-3.5 mb-4 border-b border-[#EEEEEE]">
+                                <div className="flex items-center justify-between gap-4 pb-4 mb-5 border-b border-[#EAE4DC]">
                                   <div>
-                                    <h3 className="text-sm font-bold uppercase tracking-wider text-[#1E2420]">
+                                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#8E6F4E]">
+                                      Collection
+                                    </p>
+                                    <h3 className="text-base font-semibold tracking-tight text-[#1E2420] mt-0.5">
                                       {selectedMain.name}
                                     </h3>
-                                    <p className="text-xs text-[#737373] mt-0.5">
-                                      Explore our {selectedMain.name} collection
-                                    </p>
                                   </div>
                                   <Link
                                     href={`/categories/${selectedMain.slug}`}
                                     onClick={() => setCategoriesOpen(false)}
-                                    className="shrink-0 text-xs font-semibold text-[#C82026] hover:underline"
+                                    className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-[#C82026]/25 bg-[#FFF5F5] px-4 py-1.5 text-xs font-semibold text-[#C82026] transition-colors hover:bg-[#C82026] hover:text-white"
                                   >
-                                    View All →
+                                    <span>View All</span>
+                                    <span aria-hidden="true">→</span>
                                   </Link>
                                 </div>
 
                                 {subCats.length > 0 ? (
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-4">
                                     {subCats.map((sub) => {
                                       const nestedCount = categories.filter((n) => n.parent_id === sub.id).length;
                                       return (
@@ -686,9 +762,9 @@ export default function StorefrontHeader({
                                           key={sub.id}
                                           href={`/categories/${sub.slug}`}
                                           onClick={() => setCategoriesOpen(false)}
-                                          className="group rounded-xl p-2 bg-white transition hover:bg-[#FAF8F4]"
+                                          className="group flex flex-col rounded-xl p-2 transition-colors duration-200 hover:bg-[#FAF8F4]"
                                         >
-                                          <div className="aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
+                                          <div className="aspect-[4/3] w-full flex items-center justify-center overflow-hidden rounded-lg bg-[#FAF8F4] p-2.5">
                                             {sub.imageUrl ? (
                                               // eslint-disable-next-line @next/next/no-img-element
                                               <img
@@ -702,12 +778,12 @@ export default function StorefrontHeader({
                                               </span>
                                             )}
                                           </div>
-                                          <div className="pt-2 flex items-center justify-center gap-1 text-center">
-                                            <span className="text-xs font-semibold text-[#1E2420] group-hover:text-[#C82026] leading-snug">
+                                          <div className="pt-2.5 flex items-center justify-center gap-1 text-center">
+                                            <span className="text-xs font-semibold text-[#1E2420] group-hover:text-[#C82026] leading-snug transition-colors">
                                               {sub.name}
                                             </span>
                                             {nestedCount > 0 && (
-                                              <ChevronDown size={12} className="-rotate-90 shrink-0 text-[#8E6F4E]" />
+                                              <ChevronDown size={12} className="-rotate-90 shrink-0 text-[#8E6F4E] group-hover:text-[#C82026]" />
                                             )}
                                           </div>
                                         </Link>
@@ -715,14 +791,14 @@ export default function StorefrontHeader({
                                     })}
                                   </div>
                                 ) : (
-                                  <div className="rounded-xl border border-[#EEEEEE] bg-[#FAF8F4] p-6 text-center">
-                                    <p className="text-xs text-[#5A5A5A] mb-3">
+                                  <div className="rounded-xl bg-[#FAF8F4] p-8 text-center my-auto">
+                                    <p className="text-xs text-[#5A5A5A] mb-4">
                                       Browse all products in {selectedMain.name}.
                                     </p>
                                     <Link
                                       href={`/categories/${selectedMain.slug}`}
                                       onClick={() => setCategoriesOpen(false)}
-                                      className="inline-flex items-center gap-1.5 rounded-full bg-[#C82026] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a9191e]"
+                                      className="inline-flex items-center gap-1.5 rounded-full bg-[#C82026] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#a9191e]"
                                     >
                                       Explore {selectedMain.name} →
                                     </Link>
@@ -730,6 +806,20 @@ export default function StorefrontHeader({
                                 )}
                               </>
                             )}
+                          </div>
+                          </div>
+                          <div className="shrink-0 border-t border-[#EAE4DC] bg-[#FAF8F4] px-6 py-3 flex items-center justify-between">
+                            <span className="text-xs text-[#6D746F]">
+                              Browse our complete domestic flour mill collection
+                            </span>
+                            <Link
+                              href="/categories/aatamaker"
+                              onClick={() => setCategoriesOpen(false)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#C49A50] bg-white px-4 py-1.5 text-xs font-semibold text-[#242424] transition hover:bg-[#C49A50] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C49A50]"
+                            >
+                              <span>View All</span>
+                              <span aria-hidden="true">→</span>
+                            </Link>
                           </div>
                         </>
                       );
@@ -740,7 +830,7 @@ export default function StorefrontHeader({
 
               <Link
                 href="/products"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                className={`whitespace-nowrap font-semibold tracking-wide transition-colors hover:text-white/80 ${
                   isLinkActive("/products") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
@@ -749,7 +839,7 @@ export default function StorefrontHeader({
 
               <Link
                 href="/blogs"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                className={`whitespace-nowrap font-semibold tracking-wide transition-colors hover:text-white/80 ${
                   isLinkActive("/blogs") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
@@ -758,7 +848,7 @@ export default function StorefrontHeader({
 
               <Link
                 href="/pages/about"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                className={`whitespace-nowrap font-semibold tracking-wide transition-colors hover:text-white/80 ${
                   isLinkActive("/pages/about") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
@@ -767,51 +857,37 @@ export default function StorefrontHeader({
 
               <Link
                 href="/pages/contact"
-                className={`text-xs font-semibold tracking-wide transition-colors hover:text-white/80 ${
+                className={`whitespace-nowrap font-semibold tracking-wide transition-colors hover:text-white/80 ${
                   isLinkActive("/pages/contact") ? "underline decoration-white decoration-2 underline-offset-4" : "text-white"
                 }`}
               >
                 Contact Us
               </Link>
-            </nav>
 
-            {/* Right: Account & Cart */}
-            <div className="flex items-center gap-2.5 xl:gap-4 shrink-0">
               <Link
-                href={isAuthenticated ? "/account" : "/login"}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-white/80 transition-colors"
+                href="/warranty-registration"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 xl:px-3 py-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                  isLinkActive("/warranty-registration")
+                    ? "bg-white/20 text-white"
+                    : "text-white/95 hover:bg-white/10"
+                }`}
               >
-                <User size={15} />
-                <span>{isAuthenticated ? "Account" : "Sign In"}</span>
+                <ShieldCheck size={14} className="shrink-0" />
+                <span>Warranty Registration</span>
               </Link>
 
-              <span className="h-4 w-px bg-white/30" aria-hidden="true" />
-
-              {onOpenCart ? (
-                <button
-                  type="button"
-                  onClick={onOpenCart}
-                  className="inline-flex items-center gap-2 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7] transition-colors cursor-pointer"
-                >
-                  <ShoppingBag size={14} />
-                  <span>Cart</span>
-                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {displayedCartCount}
-                  </span>
-                </button>
-              ) : (
-                <Link
-                  href="/cart"
-                  className="inline-flex items-center gap-2 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7] transition-colors"
-                >
-                  <ShoppingBag size={14} />
-                  <span>Cart</span>
-                  <span className="rounded-full bg-[#C82026] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {displayedCartCount}
-                  </span>
-                </Link>
-              )}
-            </div>
+              <Link
+                href="/track-order"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 xl:px-3 py-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                  isLinkActive("/track-order")
+                    ? "bg-white/20 text-white"
+                    : "text-white/95 hover:bg-white/10"
+                }`}
+              >
+                <Truck size={14} className="shrink-0" />
+                <span>Track Order</span>
+              </Link>
+            </nav>
           </div>
         </div>
       </header>
@@ -912,16 +988,19 @@ export default function StorefrontHeader({
                         </div>
                       );
                     })}
-                  <Link
-                    href="/products"
-                    onClick={() => {
-                      setMobileCategoriesOpen(false);
-                      closeMenu();
-                    }}
-                    className="block rounded-lg px-2.5 py-2 text-xs font-bold text-[#C82026] hover:bg-[#FFF8F7]"
-                  >
-                    View All Products →
-                  </Link>
+                  <div className="border-t border-[#EAE4DC] pt-1.5 mt-1.5">
+                    <Link
+                      href="/categories/aatamaker"
+                      onClick={() => {
+                        setMobileCategoriesOpen(false);
+                        closeMenu();
+                      }}
+                      className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-bold text-[#242424] hover:bg-[#FAF8F4] hover:text-[#C49A50]"
+                    >
+                      <span>View All</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -967,6 +1046,32 @@ export default function StorefrontHeader({
             </Link>
 
             <div className="my-2 border-t border-[#EEEEEE]" />
+
+            <Link
+              href="/warranty-registration"
+              onClick={closeMenu}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/warranty-registration")
+                  ? "bg-[#FFF8F7] text-[#C82026]"
+                  : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              <ShieldCheck size={16} className="text-[#C82026]" />
+              <span>Warranty Registration</span>
+            </Link>
+
+            <Link
+              href="/track-order"
+              onClick={closeMenu}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                isLinkActive("/track-order")
+                  ? "bg-[#FFF8F7] text-[#C82026]"
+                  : "text-[#252525] hover:bg-[#FFF8F7]"
+              }`}
+            >
+              <Truck size={16} className="text-[#C82026]" />
+              <span>Track Order</span>
+            </Link>
 
             <Link
               href={isAuthenticated ? "/account" : "/login"}

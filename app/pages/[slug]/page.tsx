@@ -4,6 +4,12 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import StorefrontHeader from "@/components/storefront-header";
 import StorefrontFooter from "@/components/storefront-footer";
+import AboutUsPage, { type AboutProductCard } from "@/components/storefront/about-us-page";
+import ContactUsPage from "@/components/storefront/contact-us-page";
+import ShippingPolicyPage from "@/components/storefront/shipping-policy-page";
+import ReturnsPolicyPage from "@/components/storefront/returns-policy-page";
+import PrivacyPolicyPage from "@/components/storefront/privacy-policy-page";
+import TermsAndConditionsPage from "@/components/storefront/terms-and-conditions-page";
 import { ArrowLeft, Clock, ShieldCheck, Mail, Phone, MapPin, MessageSquare } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -170,6 +176,135 @@ export default async function PublicCMSPage({ params }: Props) {
   }
 
   const isContact = slug === "contact";
+
+  if (isContact) {
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <ContactUsPage />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
+
+  if (slug === "shipping") {
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <ShippingPolicyPage />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
+
+  if (slug === "returns") {
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <ReturnsPolicyPage />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
+
+  if (slug === "privacy" || slug === "privacy-policy") {
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <PrivacyPolicyPage />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
+
+  if (slug === "terms") {
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <TermsAndConditionsPage />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
+
+  if (slug === "about") {
+    let aboutProducts: AboutProductCard[] = [];
+    try {
+      const supabase = await createClient();
+      const { data } = await supabase
+        .from("products")
+        .select(
+          "id, name, slug, price, compare_at_price, categories(name), product_images(storage_path, is_primary, sort_order)"
+        )
+        .eq("is_active", true)
+        .order("is_featured", { ascending: false })
+        .order("sort_order", { ascending: true })
+        .limit(6);
+
+      if (Array.isArray(data)) {
+        aboutProducts = data.map((p) => {
+          const imgs = Array.isArray(p.product_images)
+            ? [...p.product_images].sort((a, b) =>
+              a.is_primary === b.is_primary
+                ? a.sort_order - b.sort_order
+                : a.is_primary
+                  ? -1
+                  : 1
+            )
+            : [];
+          const path = imgs[0]?.storage_path;
+          let imageUrl: string | null = null;
+          if (path) {
+            if (/^https?:\/\//i.test(path) || path.startsWith("/")) {
+              imageUrl = path;
+            } else {
+              const clean = path
+                .replace(/^\/+/, "")
+                .replace(/^storage\/v1\/object\/public\/product-media\//, "")
+                .replace(/^product-media\//, "");
+              imageUrl = supabase.storage
+                .from("product-media")
+                .getPublicUrl(clean).data.publicUrl;
+            }
+          }
+          const cat = Array.isArray(p.categories)
+            ? p.categories[0]?.name
+            : (p.categories as { name?: string } | null)?.name;
+          return {
+            id: p.id,
+            name: p.name,
+            slug: p.slug,
+            price: Number(p.price) || 0,
+            compare_at_price: p.compare_at_price ? Number(p.compare_at_price) : null,
+            imageUrl,
+            categoryName: cat ?? null,
+          };
+        });
+      }
+    } catch {
+      // Gracefully render About Us without product cards if query fails
+    }
+
+    return (
+      <div className="min-h-screen bg-white text-[#242424] flex flex-col justify-between">
+        <StorefrontHeader />
+        <main className="flex-1">
+          <AboutUsPage products={aboutProducts} />
+        </main>
+        <StorefrontFooter />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[var(--paper)] text-stone-900 flex flex-col justify-between">

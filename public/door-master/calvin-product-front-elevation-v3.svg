@@ -14,13 +14,17 @@
       fill="#FFFFFF"
       stroke="none"
     />
-    <rect x="-14" y="0" width="120" height="34" fill="#C8C8C3" />
-    <rect x="334" y="0" width="120" height="34" fill="#C8C8C3" />
+    <rect x="-14" y="0" width="120" height="34" fill="#2C2D31" />
+    <rect x="334" y="0" width="120" height="34" fill="#2C2D31" />
+    <line x1="-14" y1="19" x2="80" y2="19" stroke="#3F4045" stroke-width="1" />
+    <line x1="360" y1="19" x2="454" y2="19" stroke="#3F4045" stroke-width="1" />
     <path
       d="M 52 0 C 66 0 74 8 82 20 C 88 29 94 34 106 34 L 334 34 C 346 34 352 29 358 20 C 366 8 374 0 388 0 Z"
-      fill="#070709"
-      stroke="none"
+      fill="#121316"
+      stroke="#27272A"
+      stroke-width="0.9"
     />
+    <line x1="94" y1="29" x2="346" y2="29" stroke="#27272A" stroke-width="0.8" />
     <rect x="-14" y="34" width="468" height="721" fill="#FFFFFF" />
     <image href="/images/calvin-aatamaker-logo.png" x="320" y="68" width="90" height="36" preserveAspectRatio="xMidYMid meet" />
   </g>
@@ -30,7 +34,23 @@
   </g>
 
   <g id="caster-wheels">
-    <rect x="34" y="820" width="48" height="60" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.5" />
-    <rect x="398" y="820" width="48" height="60" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.5" />
+    <!-- Left Rubber Tyre Rolling Surface (x=36..80, y=820..880) -->
+    <g>
+      <rect x="36" y="820" width="44" height="60" rx="14" fill="#141417" stroke="#27272A" stroke-width="1.5" />
+      <rect x="41" y="823" width="34" height="54" rx="10" fill="#1D1D21" />
+      <rect x="48" y="824" width="12" height="52" rx="6" fill="#2A2A30" opacity="0.45" />
+      <line x1="47" y1="825" x2="47" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+      <line x1="58" y1="825" x2="58" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+      <line x1="69" y1="825" x2="69" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+    </g>
+    <!-- Right Rubber Tyre Rolling Surface (x=400..444, y=820..880) -->
+    <g>
+      <rect x="400" y="820" width="44" height="60" rx="14" fill="#141417" stroke="#27272A" stroke-width="1.5" />
+      <rect x="405" y="823" width="34" height="54" rx="10" fill="#1D1D21" />
+      <rect x="412" y="824" width="12" height="52" rx="6" fill="#2A2A30" opacity="0.45" />
+      <line x1="411" y1="825" x2="411" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+      <line x1="422" y1="825" x2="422" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+      <line x1="433" y1="825" x2="433" y2="875" stroke="#09090B" stroke-width="1.2" opacity="0.6" />
+    </g>
   </g>
 </svg>

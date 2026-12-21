@@ -1,7 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  buildWhatsAppHref,
+  DEFAULT_GLOBAL_SITE_SETTINGS,
+  getGlobalSiteSettings,
+  type GlobalSiteSettings,
+} from "@/lib/support-contact";
 import {
   ArrowRight,
   CheckCircle2,
@@ -26,6 +32,7 @@ import {
 import { PincodeChecker } from "@/components/product/pincode-checker";
 import { renderLucideIcon } from "@/components/admin/lucide-icon-picker";
 import type { ProductKeyFeature } from "@/types/product-studio";
+import { CompareButton } from "@/components/compare/compare-button";
 
 export type ProductHighlightItem = {
   id: string;
@@ -133,6 +140,22 @@ export function ProductBuyPanel({
   onSelectBlade,
 }: ProductBuyPanelProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [globalSettings, setGlobalSettings] = useState<GlobalSiteSettings>(
+    DEFAULT_GLOBAL_SITE_SETTINGS
+  );
+
+  useEffect(() => {
+    void getGlobalSiteSettings().then(setGlobalSettings);
+    const onSettingsUpdated = () => {
+      void getGlobalSiteSettings().then(setGlobalSettings);
+    };
+    window.addEventListener("calvin-settings-updated", onSettingsUpdated);
+    return () => {
+      window.removeEventListener("calvin-settings-updated", onSettingsUpdated);
+    };
+  }, []);
+
+  const effectiveWhatsappNumber = globalSettings.whatsappNumber || whatsappNumber;
 
   const activeVariants = variants.filter((v) => v.is_active);
   const selectedVariant =
@@ -263,11 +286,10 @@ export function ProductBuyPanel({
             href={`/products/${product.slug}/customize?variant=${
               selectedVariant?.id ?? ""
             }&quantity=${quantity}`}
-            style={{ color: "#FFFFFF" }}
-            className="group shrink-0 inline-flex w-full sm:w-auto min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#C82026] px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#A6191E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C82026]"
+            className="group shrink-0 inline-flex w-full sm:w-auto min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#C49A50] px-6 py-3 text-xs sm:text-sm font-semibold text-[#242424] shadow-sm transition hover:bg-[#d4ab62] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C49A50]"
           >
-            <span className="text-white">Open Personalisation Studio</span>
-            <ArrowRight size={15} className="text-white transition-transform group-hover:translate-x-0.5" />
+            <span>Customize Your Aatamaker</span>
+            <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
       )}
@@ -471,13 +493,26 @@ export function ProductBuyPanel({
           Buy Now (Direct Checkout)
         </button>
 
+        {/* Add to Compare */}
+        <CompareButton
+          product={{
+            id: product.id,
+            name: product.name,
+            categoryName: product.categories?.name ?? null,
+          }}
+          variant="button"
+          className="w-full rounded-xl"
+        />
+
         {/* Ask on WhatsApp */}
-        {whatsappEnabled && whatsappNumber.replace(/\D/g, "").length >= 10 && (
+        {whatsappEnabled && effectiveWhatsappNumber.replace(/\D/g, "").length >= 10 && (
           <a
-            href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(
+            href={buildWhatsAppHref(
+              effectiveWhatsappNumber,
+              globalSettings.supportPhone,
               whatsappMessage?.trim() ||
                 `Hi CALVIN AATAMAKER, I am interested in ${product.name}.\n\nProduct: ${product.name}\nPrice: ${formatINR(Number(currentPrice))}\nProduct Link: ${typeof window !== "undefined" ? window.location.href : `https://www.calvinhome.in/products/${product.slug}`}`
-            )}`}
+            )}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-3 text-sm font-bold text-emerald-700 transition hover:bg-[#25D366] hover:border-[#25D366] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"

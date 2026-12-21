@@ -1,23 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDownRight,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Package,
   Plus,
 } from "lucide-react";
 import { generateCartItemId, readSavedCart, saveCart } from "@/lib/cart";
 import type { CartItem } from "@/types/cart";
 import type { RealProduct } from "@/components/homepage-product-collection";
+import { CompareButton } from "@/components/compare/compare-button";
 
 interface CategoryProductGridProps {
   products: RealProduct[];
   categoryName: string;
 }
+
+type SortOption = "featured" | "price-low" | "price-high" | "name";
 
 function formatINR(value: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -32,13 +35,36 @@ export default function CategoryProductGrid({
   categoryName,
 }: CategoryProductGridProps) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("featured");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState<Record<string, number>>({});
+
+  const sortedProducts = useMemo(() => {
+    const list = [...products];
+    switch (sortBy) {
+      case "price-low":
+        return list.sort((a, b) => Number(a.price) - Number(b.price));
+      case "price-high":
+        return list.sort((a, b) => Number(b.price) - Number(a.price));
+      case "name":
+        return list.sort((a, b) => a.name.localeCompare(b.name));
+      default:
+        return list;
+    }
+  }, [products, sortBy]);
+
+  function showToast(msg: string) {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3200);
+  }
 
   function addToCart(product: RealProduct) {
     try {
       const cart = readSavedCart();
       const itemId = generateCartItemId(product.id, null, null);
       const existingIndex = cart.findIndex((item) => item.id === itemId);
-
       const currentQty =
         existingIndex >= 0 ? Number(cart[existingIndex].quantity) || 0 : 0;
 
@@ -76,13 +102,6 @@ export default function CategoryProductGrid({
     }
   }
 
-  function showToast(msg: string) {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3200);
-  }
-
   if (products.length === 0) {
     return (
       <div className="rounded-2xl border border-[#EAE3D8] bg-white p-12 text-center">
@@ -96,7 +115,7 @@ export default function CategoryProductGrid({
         </p>
         <Link
           href="/products"
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#141211] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#BD2031]"
+          className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#C49A50] px-5 py-2.5 text-xs font-semibold text-[#242424] transition hover:bg-[#d4ab62]"
         >
           <span>Browse All Models</span>
           <ArrowRight size={14} />
@@ -107,150 +126,189 @@ export default function CategoryProductGrid({
 
   return (
     <div>
-      {/* Toast Notification */}
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl border border-[#D9B88F]/30 bg-[#141211] px-5 py-3.5 text-xs font-semibold text-white shadow-2xl transition animate-in fade-in slide-in-from-bottom-3"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl border border-[#D9B88F]/30 bg-[#141211] px-5 py-3.5 text-xs font-semibold text-white shadow-2xl"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
           <span>{toastMessage}</span>
           <Link
             href="/cart"
-            className="ml-2 rounded-lg bg-[#BD2031] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#991B2B]"
+            className="ml-2 rounded-lg bg-[#C82026] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#991B2B]"
           >
             View Cart
           </Link>
         </div>
       )}
 
-      {/* Product Cards Grid */}
-      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
-        {products.map((product) => {
-          const dimensions = product.dimensions_cm ?? {};
-          const isAvailable = product.stock_quantity > 0;
+      {/* Compact Listing Toolbar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE3D8] pb-4">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#242424]">
+            {categoryName}
+          </h1>
+          <span className="text-xs sm:text-sm text-[#6D746F]">
+            ({sortedProducts.length}{" "}
+            {sortedProducts.length === 1 ? "product" : "products"})
+          </span>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs text-[#5E5854]">
+          <span className="sr-only">Sort products</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            className="rounded-full border border-[#DED6CB] bg-white px-4 py-2 text-xs font-semibold text-[#242424] outline-none focus:border-[#C49A50] cursor-pointer"
+          >
+            <option value="featured">Sort: Featured</option>
+            <option value="price-low">Price: Low to High</option>
+            <option value="price-high">Price: High to Low</option>
+            <option value="name">Name: A to Z</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Product Grid */}
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+        {sortedProducts.map((product) => {
+          const images =
+            Array.isArray(product.images) && product.images.length > 0
+              ? product.images.filter(Boolean)
+              : product.image
+                ? [product.image]
+                : [];
+          const hasMultiple = images.length > 1;
+          const isHovered = hoveredId === product.id;
+          const manualIdx = galleryIndex[product.id];
+          const activeIdx =
+            manualIdx !== undefined
+              ? manualIdx % images.length
+              : isHovered && hasMultiple
+                ? 1
+                : 0;
+          const activeImage = images[activeIdx] || product.image;
+          const inStock = product.stock_quantity > 0;
 
           return (
             <article
               key={product.id}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#EAE3D8] bg-white shadow-[0_2px_6px_rgba(20,18,17,0.03)] transition-all duration-300 hover:border-[#D9B88F] hover:shadow-[0_12px_28px_rgba(20,18,17,0.08)]"
+              onMouseEnter={() => setHoveredId(product.id)}
+              onMouseLeave={() => {
+                setHoveredId((prev) => (prev === product.id ? null : prev));
+                setGalleryIndex((prev) => {
+                  if (prev[product.id] === undefined) return prev;
+                  const next = { ...prev };
+                  delete next[product.id];
+                  return next;
+                });
+              }}
+              className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#EAE3D8] bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C49A50]/60 hover:shadow-md"
             >
-              {/* Photo Area */}
-              <Link
-                href={`/products/${product.slug}`}
-                className="relative block aspect-[4/5] overflow-hidden bg-white border-b border-[#F3EFE7]"
-              >
-                <div className="absolute left-3.5 top-3.5 z-10 flex flex-wrap gap-1.5">
-                  {product.is_featured && (
-                    <span className="rounded-full bg-[#141211] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                      Featured
-                    </span>
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF8F4] p-3">
+                <Link
+                  href={`/products/${product.slug}`}
+                  className="block h-full w-full"
+                  aria-label={`View ${product.name}`}
+                >
+                  {activeImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={activeImage}
+                      alt={product.name}
+                      className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-[#8A827D]">
+                      <Package className="h-10 w-10" />
+                    </div>
                   )}
-                  {product.is_customisable && (
-                    <span className="rounded-full border border-[#D9B88F] bg-[#FAF2E8] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8C6239]">
-                      Customisable
-                    </span>
-                  )}
-                </div>
-
-                <Image
-                  src={product.image}
-                  alt={`${product.name} photo`}
-                  width={600}
-                  height={600}
-                  className="h-full w-full object-contain p-6 sm:p-8 transition-transform duration-500 ease-out group-hover:scale-105"
-                />
-
-                <span className="absolute bottom-3.5 right-3.5 flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE3D8] bg-white text-[#141211] shadow-2xs transition-all duration-200 group-hover:border-[#BD2031] group-hover:bg-[#BD2031] group-hover:text-white">
-                  <ArrowDownRight size={17} />
-                </span>
-              </Link>
-
-              {/* Product Details */}
-              <div className="flex flex-1 flex-col p-5 sm:p-6">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#BD2031]">
-                  {product.category_name}
-                </span>
-
-                <Link href={`/products/${product.slug}`}>
-                  <h3 className="mt-1.5 font-display text-lg font-bold text-[#141211] transition-colors group-hover:text-[#BD2031]">
-                    {product.name}
-                  </h3>
                 </Link>
 
-                {product.short_description && (
-                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#5E5854]">
-                    {product.short_description}
-                  </p>
-                )}
+                {/* Compare Button */}
+                <div className="absolute right-2.5 top-2.5 z-10">
+                  <CompareButton
+                    product={{
+                      id: product.id,
+                      name: product.name,
+                      categorySlug: null,
+                      categoryName,
+                    }}
+                    variant="icon"
+                  />
+                </div>
 
-                {/* Dimensions */}
-                {dimensions &&
-                  typeof dimensions === "object" &&
-                  (dimensions.height || dimensions.width) && (
-                    <div className="mt-3.5 flex flex-wrap gap-1.5 text-[11px] text-[#5E5854]">
-                      {dimensions.height && (
-                        <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                          H: {String(dimensions.height)}cm
-                        </span>
-                      )}
-                      {dimensions.width && (
-                        <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                          W: {String(dimensions.width)}cm
-                        </span>
-                      )}
-                      {dimensions.depth && (
-                        <span className="rounded-md bg-[#F5EFE6] px-2 py-0.5">
-                          D: {String(dimensions.depth)}cm
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                {/* Price and Cart Action */}
-                <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#F5EFE6] pt-4">
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-xl font-bold text-[#141211]">
-                        {formatINR(Number(product.price))}
-                      </span>
-                      {product.compare_at_price &&
-                        Number(product.compare_at_price) >
-                          Number(product.price) && (
-                          <>
-                            <span className="text-xs text-[#8A827D] line-through">
-                              {formatINR(Number(product.compare_at_price))}
-                            </span>
-                            <span className="rounded bg-[#FFF1F1] px-1.5 py-0.5 text-[10px] font-bold text-[#BD2031]">
-                              {Math.round(
-                                ((Number(product.compare_at_price) - Number(product.price)) /
-                                  Number(product.compare_at_price)) *
-                                  100
-                              )}
-                              % OFF
-                            </span>
-                          </>
-                        )}
-                    </div>
-                    <span
-                      className={`mt-0.5 block text-[10px] font-medium ${
-                        isAvailable ? "text-emerald-700" : "text-red-700"
-                      }`}
+                {/* Gallery Prev/Next Controls when multiple images exist */}
+                {hasMultiple && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous product image"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setGalleryIndex((prev) => ({
+                          ...prev,
+                          [product.id]:
+                            (activeIdx - 1 + images.length) % images.length,
+                        }));
+                      }}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#242424] shadow-sm opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity hover:bg-white"
                     >
-                      {isAvailable
-                        ? `In Stock (${product.stock_quantity})`
-                        : "Out of Stock"}
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next product image"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setGalleryIndex((prev) => ({
+                          ...prev,
+                          [product.id]: (activeIdx + 1) % images.length,
+                        }));
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#242424] shadow-sm opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity hover:bg-white"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-5">
+                <Link href={`/products/${product.slug}`} className="block">
+                  <h2 className="font-display text-sm sm:text-base font-semibold leading-snug text-[#242424] group-hover:text-[#C82026] transition-colors line-clamp-2">
+                    {product.name}
+                  </h2>
+                  {product.short_description && (
+                    <p className="mt-1.5 hidden sm:line-clamp-2 text-xs leading-relaxed text-[#5E5854]">
+                      {product.short_description}
+                    </p>
+                  )}
+                </Link>
+
+                <div className="mt-3 pt-3 border-t border-[#F2ECE3]">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-base sm:text-lg font-bold text-[#242424]">
+                      {formatINR(Number(product.price) || 0)}
                     </span>
+                    {product.compare_at_price &&
+                      Number(product.compare_at_price) > Number(product.price) && (
+                        <span className="text-xs text-[#8A827D] line-through">
+                          {formatINR(Number(product.compare_at_price))}
+                        </span>
+                      )}
                   </div>
 
                   <button
                     type="button"
+                    disabled={!inStock}
                     onClick={() => addToCart(product)}
-                    disabled={!isAvailable}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#141211] px-4 py-2.5 text-xs font-semibold text-white shadow-2xs transition-all duration-200 hover:bg-[#BD2031] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#C82026] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#a9191e] disabled:opacity-50"
                   >
-                    <Plus size={15} />
-                    <span>Add</span>
+                    <Plus size={14} />
+                    <span>{inStock ? "Add to Cart" : "Out of Stock"}</span>
                   </button>
                 </div>
               </div>

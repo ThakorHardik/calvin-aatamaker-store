@@ -831,14 +831,16 @@ export default function AdminCategoriesPage() {
 
     setDeleteBusy(true);
     try {
-      const { error } = await supabase
-        .from("categories")
-        .delete()
-        .eq("id", deletingCategory.id);
-      if (error) throw error;
+      const res = await fetch(`/api/admin/categories/${deletingCategory.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "Error deleting category");
+      }
 
       setToast({
-        message: `Category "${deletingCategory.name}" deleted.`,
+        message: json?.message || `Category "${deletingCategory.name}" deleted.`,
         variant: "success",
       });
       setDeletingCategory(null);

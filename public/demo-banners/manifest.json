@@ -1,0 +1,20 @@
+{
+  "product": "Compact Domestic Aatamaker",
+  "slug": "compact-domestic-aatamaker-20c2f7",
+  "sourceModel": "calvin-compact-01-photoreal-v11.blend",
+  "resolution": "1280x720 (16:9)",
+  "campaigns": [
+    { "id": "hero_slider", "asset": "/demo-banners/hero/calvin-hero-slider.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "announcement_strip", "asset": "/demo-banners/hero/calvin-announcement-strip.png", "mediaType": "image", "targetModule": "homepage_studio" },
+    { "id": "split_image_text", "asset": "/demo-banners/split-image-text/calvin-split-editorial.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "full_width_overlay", "asset": "/demo-banners/lifestyle/calvin-full-overlay.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "product_spotlight", "asset": "/demo-banners/product-spotlight/calvin-product-spotlight.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "category_collection", "asset": "/demo-banners/categories/calvin-category-collection.png", "mediaType": "image", "targetModule": "homepage_studio" },
+    { "id": "feature_highlights", "asset": "/demo-banners/features/calvin-feature-highlights.png", "mediaType": "image", "targetModule": "homepage_studio" },
+    { "id": "video_demo", "asset": "/demo-banners/video/calvin-video-poster.png", "mediaType": "video_poster", "targetModule": "banners", "note": "MP4 video generation unavailable on host; 16:9 poster frame provided." },
+    { "id": "customisation_promo", "asset": "/demo-banners/customisation/calvin-customisation-promo.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "seasonal_campaign", "asset": "/demo-banners/seasonal/calvin-seasonal-campaign.png", "mediaType": "image", "targetModule": "banners" },
+    { "id": "customer_story", "asset": "/demo-banners/brand/calvin-brand-intro.png", "mediaType": "image", "targetModule": "homepage_studio" },
+    { "id": "product_comparison", "asset": "/demo-banners/features/calvin-product-finder.png", "mediaType": "image", "targetModule": "homepage_studio" }
+  ]
+}

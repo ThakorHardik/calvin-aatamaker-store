@@ -96,7 +96,6 @@ const defaultFooterColumns: FooterColumn[] = [
     links: [
       { id: "f9", label: "Privacy Policy", href: "/pages/privacy", isExternal: false, isEnabled: true },
       { id: "f10", label: "Terms of Service", href: "/pages/terms", isExternal: false, isEnabled: true },
-      { id: "f11", label: "GST & Manufacturing", href: "/pages/about", isExternal: false, isEnabled: true },
     ],
   },
 ];
@@ -117,6 +116,16 @@ export default function AdminNavigationPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   // Link Dialog State
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
@@ -351,6 +360,7 @@ export default function AdminNavigationPage() {
 
   // Publish All Navigation to Supabase & Storefront
   async function handlePublishAll() {
+    if (saving) return;
     setSaving(true);
     try {
       const payload = {
@@ -363,12 +373,7 @@ export default function AdminNavigationPage() {
         socials,
       };
 
-      // 1. Sync to localStorage for immediate client hydration
-      localStorage.setItem("calvin-navigation-settings", JSON.stringify(payload));
-      localStorage.setItem("calvin-nav-menus", JSON.stringify(payload));
-      window.dispatchEvent(new Event("calvin-nav-updated"));
-
-      // 2. Persist to Supabase store_settings table
+      // 1. Persist to Supabase store_settings table first
       const { error } = await supabase.from("store_settings").upsert({
         setting_key: "store_navigation_menus",
         category: "navigation",
@@ -382,6 +387,11 @@ export default function AdminNavigationPage() {
       if (error) {
         throw error;
       }
+
+      // 2. Sync to localStorage only after Supabase succeeds
+      localStorage.setItem("calvin-navigation-settings", JSON.stringify(payload));
+      localStorage.setItem("calvin-nav-menus", JSON.stringify(payload));
+      window.dispatchEvent(new Event("calvin-nav-updated"));
 
       setIsDirty(false);
       setToast({
@@ -397,10 +407,10 @@ export default function AdminNavigationPage() {
   }
 
   return (
-    <main className="flex-1 p-5 sm:p-7 lg:p-10 max-w-[1400px] mx-auto w-full">
+    <main className="flex-1 min-w-0 p-5 sm:p-7 lg:p-10 max-w-[1400px] mx-auto w-full">
       <AdminHeader
         title="Navigation & Menus"
-        subtitle="Manage storefront main header links, multi-level dropdowns, multi-column footer navigation, and official social channels."
+        subtitle="Manage the links customers see in your storefront header and footer."
         breadcrumbs={[{ label: "Storefront CMS" }, { label: "Navigation" }]}
         actions={
           <>
@@ -843,6 +853,113 @@ export default function AdminNavigationPage() {
           </div>
         </div>
       </AdminDialog>
+
+      {/* Live Unsaved Navigation Preview */}
+      <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs space-y-5">
+        <div>
+          <h2 className="text-sm font-bold text-stone-900">
+            Live Storefront Preview (Unsaved State)
+          </h2>
+          <p className="text-xs text-stone-500">
+            Preview how visible links appear on desktop, mobile, and footer. Hidden links are omitted. Previewing does not publish changes.
+          </p>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          {/* Desktop Header Preview */}
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Desktop Header Preview
+            </p>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3">
+              <span className="font-bold text-sm tracking-tight text-stone-900 mr-2">
+                CALVIN
+              </span>
+              {headerLinks
+                .filter((l) => l.isEnabled)
+                .map((link) => {
+                  const visibleChildren = (link.children || []).filter((c) => c.isEnabled);
+                  return (
+                    <div key={link.id} className="relative group">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-700">
+                        {link.label}
+                        {visibleChildren.length > 0 && (
+                          <ChevronDown size={12} className="text-stone-400" />
+                        )}
+                      </span>
+                      {visibleChildren.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1.5 pl-2 border-l border-stone-200">
+                          {visibleChildren.map((c) => (
+                            <span
+                              key={c.id}
+                              className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600"
+                            >
+                              {c.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* Mobile Drawer Preview */}
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Mobile Menu Preview
+            </p>
+            <div className="max-w-[280px] rounded-xl border border-stone-200 bg-white p-3 space-y-2">
+              {headerLinks
+                .filter((l) => l.isEnabled)
+                .map((link) => {
+                  const visibleChildren = (link.children || []).filter((c) => c.isEnabled);
+                  return (
+                    <div key={link.id} className="border-b border-stone-100 pb-1.5 last:border-0 last:pb-0">
+                      <div className="flex items-center justify-between text-xs font-semibold text-stone-800">
+                        <span>{link.label}</span>
+                        <span className="text-[10px] font-mono text-stone-400">{link.href}</span>
+                      </div>
+                      {visibleChildren.length > 0 && (
+                        <div className="mt-1 pl-3 space-y-0.5">
+                          {visibleChildren.map((c) => (
+                            <div key={c.id} className="text-[11px] text-stone-500">
+                              ↳ {c.label}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Links Preview */}
+        <div className="rounded-xl border border-stone-200 bg-stone-900 p-4 text-stone-200 space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+            Footer Columns Preview
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {footerColumns.map((col, idx) => (
+              <div key={idx} className="space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-white">
+                  {col.title}
+                </p>
+                <ul className="space-y-1 text-xs text-stone-400">
+                  {col.links
+                    .filter((l) => l.isEnabled)
+                    .map((l) => (
+                      <li key={l.id}>{l.label}</li>
+                    ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

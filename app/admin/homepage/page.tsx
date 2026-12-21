@@ -502,6 +502,8 @@ function getSectionAnchor(key: SectionType): string {
       return "shop";
     case "standard_features":
       return "standard-features";
+    case "explore_models":
+      return "explore-our-models";
     case "brand_intro":
       return "brand-intro";
     case "why_calvin":
@@ -598,6 +600,33 @@ export default function AdminHomepageCMSPage() {
   const [toast, setToast] = useState<{ message: string; variant: "success" | "error" | "info" } | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"All" | SectionCategory>("All");
+  const [visibilityFilter, setVisibilityFilter] = useState<"all" | "visible" | "hidden">("all");
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const filteredSections = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sections.filter((s) => {
+      if (categoryFilter !== "All" && s.category !== categoryFilter) return false;
+      if (visibilityFilter === "visible" && !s.isEnabled) return false;
+      if (visibilityFilter === "hidden" && s.isEnabled) return false;
+      if (q && !s.title.toLowerCase().includes(q) && !s.description.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [sections, searchQuery, categoryFilter, visibilityFilter]);
   const [loading, setLoading] = useState(true);
 
   // Load live data from Supabase
@@ -1055,6 +1084,8 @@ export default function AdminHomepageCMSPage() {
 
   // Publish all changes to Supabase (with centralized consistency)
   async function handlePublishAll() {
+    if (saving) return;
+    setConfirmPublishOpen(false);
     setSaving(true);
     try {
       // 1. Store complete config in store_settings (homepage_sections_config)
@@ -1278,7 +1309,7 @@ export default function AdminHomepageCMSPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg bg-stone-950 hover:bg-stone-900 text-white text-xs font-bold transition shadow-2xs"
             >
               <Save size={13} />
-              <span>{saving ? "Publishing..." : "Publish All"}</span>
+              <span>{saving ? "Publishing..." : "Publish Changes"}</span>
             </button>
           </div>
         </aside>
@@ -1317,7 +1348,7 @@ export default function AdminHomepageCMSPage() {
               className="inline-flex items-center gap-2 rounded-xl bg-[#BD2031] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#991B2B] transition disabled:opacity-50"
             >
               <Save size={14} />
-              <span>{saving ? "Saving to Supabase..." : "Publish All to Storefront"}</span>
+              <span>{saving ? "Publishing..." : "Publish Changes"}</span>
             </button>
           </div>
         </div>
@@ -1380,7 +1411,65 @@ export default function AdminHomepageCMSPage() {
 
         {/* Section Cards */}
         <div className="space-y-3">
-          {sections.map((section, idx) => {
+          {/* Search & Category / Visibility Filters */}
+          <div className="mb-4 space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-md">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search homepage sections..."
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 pl-9 pr-3 py-2 text-sm outline-none focus:border-[#bf1e2e] focus:bg-white transition"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: "all", label: `All (${sections.length})` },
+                    { key: "visible", label: `Visible (${sections.filter((s) => s.isEnabled).length})` },
+                    { key: "hidden", label: `Hidden (${sections.filter((s) => !s.isEnabled).length})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setVisibilityFilter(tab.key)}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                      visibilityFilter === tab.key
+                        ? "bg-stone-900 text-white"
+                        : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["All", "Header & Promo", "Catalogue", "Story & Trust", "Assistance", "Footer & Channels"] as const).map((cat) => {
+                const count = cat === "All" ? sections.length : sections.filter((s) => s.category === cat).length;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      categoryFilter === cat
+                        ? "bg-[#bf1e2e] text-white"
+                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {filteredSections.map((section) => {
+            const idx = sections.findIndex((s) => s.id === section.id);
             const previewText = getSectionPreviewSummary(section);
             const anchor = getSectionAnchor(section.key);
 
@@ -1501,7 +1590,7 @@ export default function AdminHomepageCMSPage() {
             {/* Top Storefront Preview Jump */}
             <div className="flex items-center justify-between pb-2 border-b border-stone-100">
               <span className="text-[11px] font-semibold text-stone-500">
-                Target Section Anchor: <code className="font-mono text-stone-700">#{getSectionAnchor(editingSection.key)}</code>
+                Where this section appears: <code className="font-mono text-stone-700">#{getSectionAnchor(editingSection.key)}</code>
               </span>
               <Link
                 href={`/#${getSectionAnchor(editingSection.key)}`}
@@ -3958,11 +4047,42 @@ export default function AdminHomepageCMSPage() {
                 onClick={handleSaveSectionContent}
                 className="rounded-xl bg-[#BD2031] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991B2B] shadow-2xs transition"
               >
-                Apply Changes
+                Save Section Changes
               </button>
             </div>
           </div>
         )}
+      </AdminDialog>
+
+      {/* Publish Confirmation Dialog */}
+      <AdminDialog
+        isOpen={confirmPublishOpen}
+        onClose={() => setConfirmPublishOpen(false)}
+        title="Publish Homepage Changes"
+        description="This will update the live storefront homepage content, section ordering, visibility, and related settings."
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-stone-600">
+            Are you sure you want to publish your unpublished Homepage Studio changes to the live storefront?
+          </p>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setConfirmPublishOpen(false)}
+              className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handlePublishAll()}
+              className="rounded-xl bg-[#BD2031] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991B2B] disabled:opacity-50"
+            >
+              {saving ? "Publishing..." : "Confirm & Publish"}
+            </button>
+          </div>
+        </div>
       </AdminDialog>
     </main>
   );

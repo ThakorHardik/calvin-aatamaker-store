@@ -1,0 +1,46 @@
+{
+  "model": "CALVIN Milan-Style Compact Aatamaker",
+  "version": "2.0",
+  "measurementStatus": "provisional_estimated_from_reference",
+  "units": "mm",
+  "overallMachineDimensionsMm": {
+    "width": 480,
+    "height": 880,
+    "depth": 340
+  },
+  "doorOuterMm": {
+    "width": 440,
+    "height": 755
+  },
+  "upperRecessedOpeningMm": {
+    "shape": "elongated_tapered_trapezoid",
+    "topWidth": 328,
+    "bottomWidth": 240,
+    "height": 33,
+    "y": 4
+  },
+  "printableAreaMm": {
+    "x": 12,
+    "y": 48,
+    "width": 416,
+    "height": 695
+  },
+  "protectedLogoZoneMm": {
+    "x": 315,
+    "y": 64,
+    "width": 100,
+    "height": 44,
+    "asset": "/images/calvin-aatamaker-logo.png"
+  },
+  "safeMarginMm": {
+    "top": 8,
+    "bottom": 8,
+    "left": 8,
+    "right": 8
+  },
+  "uvMapping": {
+    "uRange": [0, 1],
+    "vRange": [0, 1],
+    "note": "Printable area maps directly to CUSTOMIZABLE_DOOR_SURFACE 0..1 UV space"
+  }
+}

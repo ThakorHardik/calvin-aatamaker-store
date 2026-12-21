@@ -15,13 +15,12 @@ import HomepageProductCollection, {
 } from "@/components/homepage-product-collection";
 import HomepageStandardFeatures from "@/components/homepage-standard-features";
 import HomepageWhyCalvin from "@/components/homepage-why-calvin";
-import HomepageBrandIntro from "@/components/homepage-brand-intro";
 import HomepageHowItWorks from "@/components/homepage-how-it-works";
 import HomepageKeyBenefits from "@/components/homepage-key-benefits";
 import HomepageProductFinder from "@/components/homepage-product-finder";
 import HomepageReviews from "@/components/homepage-reviews";
 import HomepageFaq from "@/components/homepage-faq";
-import HomepageContact from "@/components/homepage-contact";
+
 import StorefrontFooter from "@/components/storefront-footer";
 
 export const dynamic = "force-dynamic";
@@ -461,12 +460,7 @@ export default async function HomePage() {
           }
 
           case "brand_intro":
-            return (
-              <HomepageBrandIntro
-                key="brand_intro"
-                content={section.content}
-              />
-            );
+            return null;
 
           case "category_showcase":
             return (
@@ -538,12 +532,7 @@ export default async function HomePage() {
 
           case "customer_support":
           case "newsletter":
-            return (
-              <HomepageContact
-                key={section.key}
-                content={section.content}
-              />
-            );
+            return null;
 
           default:
             return null;

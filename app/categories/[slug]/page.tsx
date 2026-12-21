@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
   ChevronRight,
-  Layers,
-  Package,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import StorefrontHeader from "@/components/storefront-header";
@@ -249,84 +247,8 @@ export default async function CategoryPage({ params }: Props) {
         </div>
       </nav>
 
-      {/* Category Header Banner */}
-      <section className="border-b border-[#EAE3D8] bg-white px-5 py-12 sm:px-6 sm:py-16">
-        <div className="mx-auto max-w-7xl">
-          <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
-            <div>
-              <div className="flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.22em] text-[#BD2031]">
-                <span className="h-px w-6 bg-[#BD2031]" />
-                CALVIN CATEGORY
-              </div>
-
-              <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#141211] sm:text-4xl lg:text-5xl">
-                {category.name}
-              </h1>
-              {subcategories.length > 0 && (
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {subcategories.map((sub) => (
-                    <Link
-                      key={sub.id}
-                      href={`/categories/${sub.slug}`}
-                      className="rounded-full border border-[#DCD5CA] bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-semibold text-[#1E2420] transition hover:border-[#C82026] hover:text-[#C82026]"
-                    >
-                      {sub.name}
-                    </Link>
-                  ))}
-                </div>
-              )}
-
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#5E5854] sm:text-base">
-                {category.description ||
-                  "Thoughtfully engineered domestic flour mills designed around everyday Indian cooking. Natural stone milling and compact elegance."}
-              </p>
-
-              <div className="mt-5 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9B88F] bg-[#FAF2E8] px-3 py-1 text-xs font-semibold text-[#8C6239]">
-                  <Package size={13} className="text-[#D9B88F]" />
-                  <span>
-                    {products.length} {products.length === 1 ? "Model" : "Models"}{" "}
-                    Available
-                  </span>
-                </span>
-
-                <Link
-                  href="/products"
-                  className="text-xs font-semibold text-[#141211] underline underline-offset-4 hover:text-[#BD2031] transition-colors"
-                >
-                  View all collections
-                </Link>
-              </div>
-            </div>
-
-            {/* Sibling Category Quick Links */}
-            {allCategories && allCategories.length > 1 && (
-              <div className="rounded-2xl border border-[#EAE3D8] bg-[#FAF8F5] p-5 lg:justify-self-end w-full max-w-md">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A827D]">
-                  Other Ranges
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {allCategories
-                    .filter((c) => c.slug !== category.slug)
-                    .map((cat) => (
-                      <Link
-                        key={cat.id}
-                        href={`/categories/${cat.slug}`}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6CB] bg-white px-3 py-1.5 text-xs font-semibold text-[#141211] shadow-2xs hover:border-[#BD2031] hover:text-[#BD2031] transition-colors"
-                      >
-                        <Layers size={12} className="text-[#8A827D]" />
-                        <span>{cat.name}</span>
-                      </Link>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
       {/* Products Grid Section */}
-      <section className="px-5 py-12 sm:px-6 sm:py-16">
+      <section className="px-4 py-6 sm:px-6 sm:py-8">
         <div className="mx-auto max-w-7xl">
           <CategoryProductGrid
             products={products}

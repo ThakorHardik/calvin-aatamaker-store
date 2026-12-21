@@ -20,6 +20,7 @@ import {
   X,
   Compass,
   Box,
+  Gift,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { AdminLayoutContext } from "./admin-context";
@@ -66,6 +67,11 @@ const navigationGroups: NavGroup[] = [
         icon: ShoppingBag,
       },
       {
+        label: "Welcome Gift",
+        href: "/admin/campaigns",
+        icon: Gift,
+      },
+      {
         label: "Media Library",
         href: "/admin/media",
         icon: Images,
@@ -98,6 +104,11 @@ const navigationGroups: NavGroup[] = [
       {
         label: "Pages & SEO",
         href: "/admin/pages",
+        icon: FileText,
+      },
+      {
+        label: "Blogs",
+        href: "/admin/blogs",
         icon: FileText,
       },
     ],

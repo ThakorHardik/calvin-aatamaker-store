@@ -78,6 +78,27 @@ export default function CheckoutPage() {
   const [order, setOrder] = useState<OrderResult | null>(null);
   const [form, setForm] = useState(initialForm);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<
+    Array<{
+      id: string;
+      label: string;
+      recipient_name: string;
+      phone: string;
+      address_line_1: string;
+      address_line_2: string | null;
+      city: string;
+      state: string;
+      postal_code: string;
+      is_default: boolean;
+    }>
+  >([]);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
 
   // Stable client idempotency token to prevent double submissions
   const idempotencyKeyRef = useRef<string>("");
@@ -109,6 +130,19 @@ export default function CheckoutPage() {
             email: prev.email || user.email || "",
             customerName: prev.customerName || fullName,
           }));
+
+          supabase
+            .from("addresses")
+            .select(
+              "id, label, recipient_name, phone, address_line_1, address_line_2, city, state, postal_code, is_default",
+            )
+            .eq("user_id", user.id)
+            .order("is_default", { ascending: false })
+            .then(({ data: addrRows }) => {
+              if (addrRows && addrRows.length > 0) {
+                setSavedAddresses(addrRows);
+              }
+            });
         }
       });
     } catch (err) {
@@ -124,6 +158,125 @@ export default function CheckoutPage() {
       ),
     [items],
   );
+
+  const finalPayable = Math.max(
+    0,
+    estimatedSubtotal - (appliedCoupon?.discountAmount ?? 0),
+  );
+
+  async function handleApplyCoupon() {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError("Please enter a coupon code.");
+      return;
+    }
+    setCouponError(null);
+    setCouponLoading(true);
+    try {
+      const res = await fetch("/api/checkout/validate-coupon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          couponCode: code,
+          phone: form.phone,
+          subtotal: estimatedSubtotal,
+          productIds: items.map((i) => i.productId),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedCoupon(null);
+        setCouponError(data.error || "Invalid coupon code.");
+        return;
+      }
+      setAppliedCoupon({
+        code: data.code,
+        discountAmount: Number(data.discountAmount ?? 0),
+      });
+    } catch {
+      setCouponError("Could not validate coupon. Please try again.");
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponError(null);
+  }
+
+  async function launchRazorpayCheckout(orderId: string, orderNumber: string) {
+    const rzpRes = await fetch("/api/payments/razorpay/create-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId }),
+    });
+    const rzpData = await rzpRes.json();
+    if (!rzpRes.ok || !rzpData.razorpayOrderId || !rzpData.keyId) {
+      setError(rzpData.error || "Could not initialize Razorpay payment.");
+      return;
+    }
+
+    if (typeof window !== "undefined" && !(window as unknown as { Razorpay?: unknown }).Razorpay) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Failed to load Razorpay Checkout."));
+        document.body.appendChild(script);
+      });
+    }
+
+    const RazorpayCtor = (window as unknown as {
+      Razorpay: new (opts: Record<string, unknown>) => { open: () => void };
+    }).Razorpay;
+
+    const rzp = new RazorpayCtor({
+      key: rzpData.keyId,
+      amount: rzpData.amountPaise,
+      currency: rzpData.currency || "INR",
+      name: "CALVIN Aatamaker",
+      description: `Order ${orderNumber}`,
+      order_id: rzpData.razorpayOrderId,
+      prefill: {
+        name: form.customerName,
+        email: form.email,
+        contact: form.phone,
+      },
+      handler: async (resp: {
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }) => {
+        const verifyRes = await fetch("/api/payments/razorpay/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId, ...resp }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData.verified) {
+          setError(verifyData.error || "Payment verification failed.");
+          return;
+        }
+        setOrder({
+          orderId,
+          orderNumber,
+          totalAmount: rzpData.amountPaise / 100,
+          message: "Payment verified and order confirmed.",
+        });
+        clearCart();
+        idempotencyKeyRef.current = generateCryptoUUID();
+      },
+      modal: {
+        ondismiss: () => {
+          setError("Payment was cancelled. You can retry payment safely.");
+        },
+      },
+    });
+    rzp.open();
+  }
 
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,6 +297,7 @@ export default function CheckoutPage() {
         },
         body: JSON.stringify({
           ...form,
+          couponCode: appliedCoupon?.code || undefined,
           idempotencyKey: idempotencyKeyRef.current,
           items: items.map((item) => ({
             productId: item.productId,
@@ -158,6 +312,11 @@ export default function CheckoutPage() {
 
       if (!response.ok) {
         setError(data.error || "Could not create the order. Please try again.");
+        return;
+      }
+
+      if (process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === "true") {
+        await launchRazorpayCheckout(data.orderId, data.orderNumber);
         return;
       }
 
@@ -437,6 +596,40 @@ export default function CheckoutPage() {
 
             <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
               <h2 className="text-lg font-bold">Delivery address</h2>
+              {savedAddresses.length > 0 && (
+                <div className="mb-3">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                    Use Saved Address
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const chosen = savedAddresses.find(
+                        (a) => a.id === e.target.value,
+                      );
+                      if (!chosen) return;
+                      setForm((prev) => ({
+                        ...prev,
+                        customerName: chosen.recipient_name || prev.customerName,
+                        phone: chosen.phone || prev.phone,
+                        address1: chosen.address_line_1,
+                        address2: chosen.address_line_2 || "",
+                        city: chosen.city,
+                        state: chosen.state,
+                        postalCode: chosen.postal_code,
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900"
+                  >
+                    <option value="">Select a saved address...</option>
+                    {savedAddresses.map((addr) => (
+                      <option key={addr.id} value={addr.id}>
+                        {addr.label} — {addr.recipient_name}, {addr.city} ({addr.postal_code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium sm:col-span-2">
@@ -701,6 +894,47 @@ export default function CheckoutPage() {
                 })}
               </div>
 
+              <div className="mt-3 border-t border-stone-200 pt-4 space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
+                  Promo / Welcome Coupon
+                </label>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                    <span>
+                      Applied: <strong className="font-mono">{appliedCoupon.code}</strong> (-{formatINR(appliedCoupon.discountAmount)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="font-semibold text-red-700 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="CALVIN-XXXX-XXXX"
+                      className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-mono uppercase text-stone-900"
+                    />
+                    <button
+                      type="button"
+                      disabled={couponLoading}
+                      onClick={handleApplyCoupon}
+                      className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-60"
+                    >
+                      {couponLoading ? "Checking..." : "Apply"}
+                    </button>
+                  </div>
+                )}
+                {couponError && (
+                  <p className="text-xs text-red-700">{couponError}</p>
+                )}
+              </div>
+
               <div className="mt-3 space-y-2 border-t border-stone-200 pt-4 text-sm">
                 <div className="flex justify-between gap-4 text-stone-600">
                   <span>Subtotal</span>
@@ -708,6 +942,15 @@ export default function CheckoutPage() {
                     {formatINR(estimatedSubtotal)}
                   </span>
                 </div>
+
+                {appliedCoupon && (
+                  <div className="flex justify-between gap-4 text-emerald-700">
+                    <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-semibold">
+                      -{formatINR(appliedCoupon.discountAmount)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex justify-between gap-4 text-stone-600">
                   <span>Delivery</span>
@@ -717,7 +960,7 @@ export default function CheckoutPage() {
                 <div className="flex justify-between gap-4 border-t border-stone-200 pt-3 text-base">
                   <span className="font-bold text-stone-900">Total</span>
                   <strong className="font-bold text-red-700">
-                    {formatINR(estimatedSubtotal)}
+                    {formatINR(finalPayable)}
                   </strong>
                 </div>
               </div>

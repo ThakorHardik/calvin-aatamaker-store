@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { normalizePhoneToE164 } from "@/lib/phone";
 import {
   type ProductCustomizationConfig,
   validateCustomizationSubmission,
@@ -784,263 +786,121 @@ export async function POST(request: Request) {
     p_items: processedOrderLines,
   };
 
-  const { data: rpcResult, error: rpcError } = await admin.rpc(
-    "create_checkout_order",
-    rpcPayload,
+  const rawCouponCode =
+    typeof (rawBody as { couponCode?: unknown })?.couponCode === "string"
+      ? (rawBody as { couponCode?: string }).couponCode!.trim().toUpperCase()
+      : "";
+
+  const cookieHeader = request.headers.get("cookie") || "";
+  const proofCookieMatch = cookieHeader.match(/(?:^|;\s*)calvin_phone_proof=([^;]+)/);
+  const rawProofToken = proofCookieMatch ? decodeURIComponent(proofCookieMatch[1]) : "";
+  const proofTokenHash = rawProofToken
+    ? crypto.createHash("sha256").update(rawProofToken).digest("hex")
+    : null;
+
+  const canonicalizeJson = (val: unknown): unknown => {
+    if (Array.isArray(val)) return val.map(canonicalizeJson);
+    if (val && typeof val === "object") {
+      const sorted: Record<string, unknown> = {};
+      for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+        sorted[k] = canonicalizeJson((val as Record<string, unknown>)[k]);
+      }
+      return sorted;
+    }
+    return val;
+  };
+
+  const normalizedPhoneForRpc = normalizePhoneToE164(checkoutData.phone, "+91");
+  const payloadHash = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify(
+        canonicalizeJson({
+          customerId: customerId ?? null,
+          customerName: checkoutData.customerName,
+          email: checkoutData.email,
+          phone: normalizedPhoneForRpc.ok
+            ? normalizedPhoneForRpc.e164
+            : checkoutData.phone,
+          address1: checkoutData.address1,
+          address2: checkoutData.address2 || null,
+          city: checkoutData.city,
+          state: checkoutData.state,
+          postalCode: checkoutData.postalCode,
+          country: "India",
+          notes: orderNotes || null,
+          couponCode: rawCouponCode || null,
+          items: processedOrderLines.map((line) => ({
+            productId: line.product_id,
+            variantId: line.variant_id ?? null,
+            quantity: line.quantity,
+            customisationDetails: line.customisation_details ?? null,
+          })),
+        }),
+      ),
+    )
+    .digest("hex");
+
+  const { data: atomicResult, error: atomicError } = await admin.rpc(
+    "create_atomic_checkout_order",
+    {
+      p_idempotency_key: checkoutData.idempotencyKey,
+      p_payload_hash: payloadHash,
+      p_customer_id: customerId,
+      p_customer_name: checkoutData.customerName,
+      p_email: checkoutData.email,
+      p_phone: checkoutData.phone,
+      p_phone_e164: normalizedPhoneForRpc.ok ? normalizedPhoneForRpc.e164 : null,
+      p_address_line1: checkoutData.address1,
+      p_address_line2: checkoutData.address2 || null,
+      p_city: checkoutData.city,
+      p_state: checkoutData.state,
+      p_postal_code: checkoutData.postalCode,
+      p_country: "India",
+      p_notes: orderNotes || null,
+      p_coupon_code: rawCouponCode || null,
+      p_proof_token_hash: proofTokenHash,
+      p_items: processedOrderLines,
+    },
   );
 
-  let rpcResultData: {
-    order_id: string;
-    order_number: string;
-    total_amount: number;
-    is_duplicate?: boolean;
-  } | null = null;
-
-  if (rpcError) {
-    const msg = rpcError.message || "";
-
-    // If the legacy RPC rejected a valid mixed order (duplicate machine check) or valid customization delta
-    const isLegacyRpcLimitation =
-      msg.includes("Duplicate machine selection detected in cart") ||
-      (msg.includes("PRICE_MISMATCH") && processedOrderLines.some((l) => (l.customisation_price_delta || 0) > 0));
-
-    if (isLegacyRpcLimitation) {
-      console.warn("Legacy RPC constraint encountered. Proceeding with atomic server order creation:", msg);
-
-      // 1. Idempotency Check on public.orders table
-      const { data: existingOrder } = await admin
-        .from("orders")
-        .select("id, order_number, total_amount, customer_id, email, phone")
-        .eq("checkout_idempotency_key", checkoutData.idempotencyKey)
-        .maybeSingle();
-
-      if (existingOrder) {
-        if (existingOrder.customer_id || customerId) {
-          if (existingOrder.customer_id !== customerId) {
-            return NextResponse.json(
-              { error: "The provided idempotency token is invalid or has already been used by another session. Please try again with a new submission." },
-              { status: 409 }
-            );
-          }
-        } else {
-          const normEmail = (existingOrder.email || "").toLowerCase().trim();
-          const reqEmail = checkoutData.email.toLowerCase().trim();
-          const normPhone = (existingOrder.phone || "").replace(/\D/g, "").slice(-10);
-          const reqPhone = checkoutData.phone.replace(/\D/g, "").slice(-10);
-          if (normEmail !== reqEmail || normPhone !== reqPhone) {
-            return NextResponse.json(
-              { error: "The provided idempotency token is invalid or has already been used by another session. Please try again with a new submission." },
-              { status: 409 }
-            );
-          }
-        }
-
-        rpcResultData = {
-          order_id: existingOrder.id,
-          order_number: existingOrder.order_number,
-          total_amount: Number(existingOrder.total_amount),
-          is_duplicate: true,
-        };
-      } else {
-        // 2. Validate aggregate stock across all lines targeting the same product/variant
-        const productDeltas = new Map<string, number>();
-        const variantDeltas = new Map<string, number>();
-
-        for (const line of processedOrderLines) {
-          if (line.variant_id) {
-            variantDeltas.set(line.variant_id, (variantDeltas.get(line.variant_id) || 0) + line.quantity);
-          } else {
-            productDeltas.set(line.product_id, (productDeltas.get(line.product_id) || 0) + line.quantity);
-          }
-        }
-
-        for (const [pid, qty] of productDeltas.entries()) {
-          const p = productMap.get(pid)!;
-          if (p.stock_quantity < qty) {
-            return NextResponse.json(
-              { error: `Insufficient stock for "${p.name}". Only ${p.stock_quantity} unit(s) remaining.` },
-              { status: 409 }
-            );
-          }
-        }
-
-        for (const [vid, qty] of variantDeltas.entries()) {
-          const v = variantMap.get(vid)!;
-          if (v.stock_quantity < qty) {
-            return NextResponse.json(
-              { error: `Insufficient stock for "${v.name}". Only ${v.stock_quantity} unit(s) remaining.` },
-              { status: 409 }
-            );
-          }
-        }
-
-        // 3. Decrement stock
-        for (const [pid, qty] of productDeltas.entries()) {
-          const p = productMap.get(pid)!;
-          await admin
-            .from("products")
-            .update({ stock_quantity: p.stock_quantity - qty, updated_at: new Date().toISOString() })
-            .eq("id", pid);
-        }
-
-        for (const [vid, qty] of variantDeltas.entries()) {
-          const v = variantMap.get(vid)!;
-          await admin
-            .from("product_variants")
-            .update({ stock_quantity: v.stock_quantity - qty, updated_at: new Date().toISOString() })
-            .eq("id", vid);
-        }
-
-        // 4. Insert into public.orders
-        const orderNumber = "CA-" + Math.random().toString(36).substring(2, 12).toUpperCase();
-        const { data: insertedOrder, error: orderInsertError } = await admin
-          .from("orders")
-          .insert({
-            order_number: orderNumber,
-            checkout_idempotency_key: checkoutData.idempotencyKey,
-            customer_id: customerId,
-            customer_name: checkoutData.customerName,
-            email: checkoutData.email,
-            phone: checkoutData.phone,
-            shipping_address_line1: checkoutData.address1,
-            shipping_address_line2: checkoutData.address2,
-            city: checkoutData.city,
-            state: checkoutData.state,
-            postal_code: checkoutData.postalCode,
-            country: "India",
-            customer_notes: orderNotes,
-            subtotal,
-            shipping_amount: shippingAmount,
-            tax_amount: taxAmount,
-            discount_amount: discountAmount,
-            total_amount: totalAmount,
-            currency: "INR",
-            order_status: "pending",
-            payment_status: "pending",
-          })
-          .select("id, order_number, total_amount")
-          .single();
-
-        if (orderInsertError || !insertedOrder) {
-          console.error("Order insertion error:", orderInsertError);
-          return NextResponse.json(
-            { error: "We could not save your order. Please try again." },
-            { status: 500 }
-          );
-        }
-
-        // 5. Insert line items with full customization details
-        const itemsToInsert = processedOrderLines.map((line) => ({
-          order_id: insertedOrder.id,
-          product_id: line.product_id,
-          variant_id: line.variant_id,
-          product_name: line.product_name,
-          sku: line.sku,
-          variant_name: line.variant_name,
-          unit_price: line.unit_price,
-          quantity: line.quantity,
-          line_total: line.line_total,
-          customisation_details: line.customisation_details,
-        }));
-
-        const { error: itemsInsertError } = await admin.from("order_items").insert(itemsToInsert);
-        if (itemsInsertError) {
-          console.error("Order items insertion error:", itemsInsertError);
-        }
-
-        rpcResultData = {
-          order_id: insertedOrder.id,
-          order_number: insertedOrder.order_number,
-          total_amount: Number(insertedOrder.total_amount),
-          is_duplicate: false,
-        };
-      }
-    } else {
-      // Standard domain failures
-      if (msg.includes("IDEMPOTENCY_OWNERSHIP_MISMATCH")) {
-        return NextResponse.json(
-          {
-            error:
-              "The provided idempotency token is invalid or has already been used by another session. Please try again with a new submission.",
-          },
-          { status: 409 },
-        );
-      }
-
-      if (msg.includes("IDEMPOTENCY_CONFLICT")) {
-        return NextResponse.json(
-          {
-            error:
-              "A checkout request with this token was processed concurrently. Please check your order history or try again.",
-          },
-          { status: 409 },
-        );
-      }
-
-      if (
-        msg.includes("INSUFFICIENT_STOCK") ||
-        msg.includes("ITEM_UNAVAILABLE") ||
-        msg.includes("PRICE_MISMATCH") ||
-        msg.includes("CHECKOUT_VALIDATION_ERROR")
-      ) {
-        const cleanMsg = msg
-          .replace(/^.*(?:INSUFFICIENT_STOCK|ITEM_UNAVAILABLE|PRICE_MISMATCH|CHECKOUT_VALIDATION_ERROR):\s*/i, "")
-          .trim();
-        return NextResponse.json({ error: cleanMsg }, { status: 409 });
-      }
-
-      if (
-        rpcError.code === "42883" ||
-        msg.includes("function public.create_checkout_order") ||
-        msg.includes("could not find the function")
-      ) {
-        console.error(
-          "[DATABASE SETUP REQUIRED] Transactional checkout RPC 'public.create_checkout_order' is not installed in Supabase.",
-        );
-        return NextResponse.json(
-          {
-            error:
-              "Checkout is temporarily paused for scheduled database configuration. Please try again shortly or contact support.",
-            code: "DATABASE_MIGRATION_REQUIRED",
-          },
-          { status: 503 },
-        );
-      }
-
-      console.error("Atomic checkout transaction error:", rpcError);
-      return NextResponse.json(
-        { error: "We could not complete your order due to a transaction conflict. Please try again." },
-        { status: 500 },
-      );
-    }
-  } else {
-    rpcResultData = rpcResult as {
-      order_id: string;
-      order_number: string;
-      total_amount: number;
-      is_duplicate?: boolean;
-    };
-  }
-
-  if (!rpcResultData) {
+  if (atomicError) {
     return NextResponse.json(
-      { error: "Unexpected response from checkout transaction." },
+      { error: "Unable to complete checkout order." },
       { status: 500 },
     );
   }
 
-  const res = rpcResultData;
+  const atomicRes = atomicResult as {
+    ok?: boolean;
+    status?: number;
+    error?: string;
+    is_duplicate?: boolean;
+    order_id?: string;
+    order_number?: string;
+    total_amount?: number;
+    discount_amount?: number;
+  } | null;
 
-  // Associate saved customer designs with the placed order if applicable
+  if (!atomicRes?.ok || !atomicRes.order_id || !atomicRes.order_number) {
+    return NextResponse.json(
+      { error: atomicRes?.error || "Unable to complete checkout order." },
+      { status: atomicRes?.status || 400 },
+    );
+  }
+
   const designIds = processedOrderLines
-    .map((line) => line.customisation_details?._design_id)
-    .filter((id): id is string => typeof id === "string" && UUID_REGEX.test(id));
+    .map((line) => {
+      const details = line.customisation_details as Record<string, unknown> | null;
+      return typeof details?._design_id === "string" ? details._design_id : null;
+    })
+    .filter((id): id is string => Boolean(id));
 
-  if (designIds.length > 0) {
+  if (designIds.length > 0 && !atomicRes.is_duplicate) {
     try {
-      const updatePayload: { status: string; order_id: string; customer_id?: string } = {
+      const updatePayload: Record<string, unknown> = {
         status: "ordered",
-        order_id: res.order_id,
+        order_id: atomicRes.order_id,
       };
       if (customerId) {
         updatePayload.customer_id = customerId;
@@ -1056,15 +916,16 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     {
-      orderId: res.order_id,
-      orderNumber: res.order_number,
-      totalAmount: Number(res.total_amount),
+      orderId: atomicRes.order_id,
+      orderNumber: atomicRes.order_number,
+      totalAmount: Number(atomicRes.total_amount ?? 0),
+      discountAmount: Number(atomicRes.discount_amount ?? 0),
       paymentStatus: "pending",
-      isDuplicate: Boolean(res.is_duplicate),
-      message: res.is_duplicate
+      isDuplicate: Boolean(atomicRes.is_duplicate),
+      message: atomicRes.is_duplicate
         ? "Order already placed."
         : "Development order created. Payment has not been collected.",
     },
-    { status: res.is_duplicate ? 200 : 201 },
+    { status: atomicRes.is_duplicate ? 200 : 201 },
   );
 }

@@ -217,7 +217,7 @@ export default function BannerManagerPage() {
   const [desktopDims, setDesktopDims] = useState<{ w: number; h: number } | null>(null);
   const [mobileDims, setMobileDims] = useState<{ w: number; h: number } | null>(null);
   const [showTextOverlay, setShowTextOverlay] = useState(false);
-  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -702,7 +702,17 @@ export default function BannerManagerPage() {
   }
 
   function publicMediaUrl(path: string) {
-    return supabase.storage.from("banner-media").getPublicUrl(path).data
+    if (!path) return "";
+    const trimmed = path.trim();
+    if (
+      /^https?:\/\//i.test(trimmed) ||
+      trimmed.startsWith("/") ||
+      trimmed.startsWith("blob:")
+    ) {
+      return trimmed;
+    }
+    const clean = trimmed.replace(/^banner-media\//, "").replace(/^\/+/, "");
+    return supabase.storage.from("banner-media").getPublicUrl(clean).data
       .publicUrl;
   }
 
@@ -1043,6 +1053,9 @@ export default function BannerManagerPage() {
               <form onSubmit={saveBanner} className="space-y-4">
                 <label className="block text-sm font-medium">
                   Banner title *
+                  <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
                   <input
                     className={fieldClass}
                     required
@@ -1097,7 +1110,10 @@ export default function BannerManagerPage() {
                     <span className="mt-1 text-xs text-stone-500">
                       Or browse · Images up to 10 MB · videos up to 30 MB (MP4/WebM)
                     </span>
-                    <input
+                    <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
+                  <input
                       type="file"
                       className="sr-only"
                       accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"
@@ -1157,6 +1173,9 @@ export default function BannerManagerPage() {
                 </div>
                 <label className="block text-sm font-medium">
                   Image description (alt text)
+                  <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
                   <input
                     className={fieldClass}
                     value={form.alt_text}
@@ -1166,7 +1185,10 @@ export default function BannerManagerPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block text-sm font-medium">
                     Button label
-                    <input
+                    <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
+                  <input
                       className={fieldClass}
                       value={form.button_label}
                       onChange={(e) =>
@@ -1177,7 +1199,10 @@ export default function BannerManagerPage() {
                   </label>
                   <label className="block text-sm font-medium">
                     Button destination
-                    <input
+                    <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
+                  <input
                       className={fieldClass}
                       value={form.button_href}
                       onChange={(e) =>
@@ -1190,7 +1215,10 @@ export default function BannerManagerPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block text-sm font-medium">
                     Display order
-                    <input
+                    <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
+                  <input
                       className={fieldClass}
                       type="number"
                       min="0"
@@ -1202,7 +1230,10 @@ export default function BannerManagerPage() {
                   </label>
                   <label className="block text-sm font-medium">
                     Seconds per banner
-                    <input
+                    <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
+                  <input
                       className={fieldClass}
                       type="number"
                       min="2"
@@ -1255,6 +1286,17 @@ export default function BannerManagerPage() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => setPreviewDevice("tablet")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          previewDevice === "tablet"
+                            ? "bg-stone-900 text-white"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        Tablet Preview
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setPreviewDevice("mobile")}
                         className={`rounded-md px-2.5 py-1 font-medium transition ${
                           previewDevice === "mobile"
@@ -1267,6 +1309,9 @@ export default function BannerManagerPage() {
                     </div>
                   </div>
 
+                  <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif"
@@ -1318,7 +1363,7 @@ export default function BannerManagerPage() {
                     </div>
                   )}
 
-                  {previewDevice === "desktop" && (previewUrl || currentMediaPath) && (
+                  {(previewDevice === "desktop" || previewDevice === "tablet") && (previewUrl || currentMediaPath) && (
                     <div className="rounded-xl border border-stone-200 bg-white p-2">
                       <img
                         src={previewUrl || publicMediaUrl(currentMediaPath)}
@@ -1331,6 +1376,9 @@ export default function BannerManagerPage() {
                 </div>
 
                 <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
+                  <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
                   <input
                     type="checkbox"
                     checked={showTextOverlay}
@@ -1341,6 +1389,9 @@ export default function BannerManagerPage() {
                 </label>
 
                 <label className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm font-medium">
+                  <p className="text-[11px] text-stone-500">
+                    Recommended: <span className="font-semibold text-stone-700">750 × 1000 px</span> (3:4 portrait) · JPG, PNG, WebP, or AVIF under 10 MB.
+                  </p>
                   <input
                     type="checkbox"
                     checked={form.is_active}

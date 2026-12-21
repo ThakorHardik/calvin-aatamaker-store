@@ -21,8 +21,8 @@ export function AdminHeader({
   actions,
 }: AdminHeaderProps) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-stone-200 pb-5">
-      <div>
+    <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-stone-200 pb-5">
+      <div className="min-w-0">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1.5 text-xs text-stone-500">
             <Link href="/admin" className="hover:text-stone-900 transition-colors">
@@ -46,7 +46,7 @@ export function AdminHeader({
         {subtitle && <p className="mt-1 text-sm text-stone-500">{subtitle}</p>}
       </div>
 
-      {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </div>
   );
 }

@@ -1,0 +1,23 @@
+{
+  "campaignName": "Campaign 01 — Premium Homepage Hero Slider",
+  "sourceModel": "calvin-compact-01-photoreal-v11.blend",
+  "assets": {
+    "desktop": {
+      "path": "/banner-assets/hero-slider/calvin-hero-slider-desktop.png",
+      "dimensions": "1920x800",
+      "format": "PNG"
+    },
+    "mobile": {
+      "path": "/banner-assets/hero-slider/calvin-hero-slider-mobile.png",
+      "dimensions": "900x1200",
+      "format": "PNG"
+    }
+  },
+  "designDescription": "Warm Porcelain (#FAF7F2) architectural studio composition with the V11 Olive & Porcelain CALVIN Aatamaker positioned on the right (desktop) and lower-center (mobile), leaving clean negative space for editable headline, subtitle, and CTA.",
+  "suggestedEditableCopy": {
+    "headline": "Fresh Stone-Milled Flour, Every Morning",
+    "subtitle": "Engineered for modern Indian kitchens with Olive & Porcelain finish and brushed Champagne Bronze hardware.",
+    "ctaLabel": "Explore Aatamakers",
+    "ctaHref": "/products"
+  }
+}

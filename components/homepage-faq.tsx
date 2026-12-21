@@ -1,7 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Minus } from "lucide-react";
+import {
+  DEFAULT_GLOBAL_SITE_SETTINGS,
+  getGlobalSiteSettings,
+  type GlobalSiteSettings,
+} from "@/lib/support-contact";
 
 interface HomepageFaqProps {
   content?: Record<string, unknown>;
@@ -47,6 +52,20 @@ const defaultFaqs: FaqItem[] = [
 
 export default function HomepageFaq({ content }: HomepageFaqProps = {}) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const [globalSettings, setGlobalSettings] = useState<GlobalSiteSettings>(
+    DEFAULT_GLOBAL_SITE_SETTINGS
+  );
+
+  useEffect(() => {
+    void getGlobalSiteSettings().then(setGlobalSettings);
+    const onSettingsUpdated = () => {
+      void getGlobalSiteSettings().then(setGlobalSettings);
+    };
+    window.addEventListener("calvin-settings-updated", onSettingsUpdated);
+    return () => {
+      window.removeEventListener("calvin-settings-updated", onSettingsUpdated);
+    };
+  }, []);
 
   const heading =
     typeof content?.headline === "string" && content.headline.trim().length > 0
@@ -73,9 +92,20 @@ export default function HomepageFaq({ content }: HomepageFaqProps = {}) {
     if (parsed.length > 0) {
       items = parsed.map((it) => ({
         question: it.q ?? "",
-        answer: it.a ?? "",
+        answer: (it.a ?? "")
+          .replace(/\+91\s*98765\s*43210/g, globalSettings.supportPhone)
+          .replace(/care@calvinaatamaker\.com/gi, globalSettings.supportEmail),
       }));
     }
+  } else {
+    items = defaultFaqs.map((it, idx) =>
+      idx === defaultFaqs.length - 1
+        ? {
+            ...it,
+            answer: `Our support team can be reached ${globalSettings.supportHours} via phone at ${globalSettings.supportPhone} or email at ${globalSettings.supportEmail}.`,
+          }
+        : it
+    );
   }
 
   return (

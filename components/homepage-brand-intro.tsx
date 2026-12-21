@@ -84,14 +84,16 @@ export default function HomepageBrandIntro({ content }: HomepageBrandIntroProps)
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           {/* Left Column: Visual Photography & Trust Pill */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="relative aspect-4/3 w-full max-w-lg overflow-hidden rounded-3xl border border-[#EAE3D8] bg-white shadow-md">
-              <Image
-                src={imageUrl}
-                alt={imageAlt}
-                fill
-                sizes="(max-width: 1024px) 100vw, 540px"
-                className="object-cover"
-              />
+            <div className="relative aspect-[4/5] md:aspect-[16/9] w-full max-w-lg md:max-w-xl overflow-hidden rounded-3xl border border-[#EAE3D8] bg-white shadow-md">
+              <picture>
+                <source media="(min-width: 768px)" srcSet="/images/heritage-desktop.jpg" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/heritage-mobile.jpg"
+                  alt={imageAlt}
+                  className="h-full w-full object-cover object-center"
+                />
+              </picture>
               <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-2xl bg-white/90 backdrop-blur-md px-4 py-3 border border-[#EAE3D8] shadow-xs">
                 <div className="flex items-center gap-2">
                   <Award size={18} className="text-[#BD2031]" />

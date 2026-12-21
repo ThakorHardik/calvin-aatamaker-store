@@ -13,14 +13,16 @@ import {
   LoaderCircle,
   Mail,
   ShieldCheck,
+  Smartphone,
   User,
   Wheat,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { normalizePhoneToE164 } from "@/lib/phone";
 import StorefrontHeader from "@/components/storefront-header";
 import StorefrontFooter from "@/components/storefront-footer";
 
-type AuthMode = "signin" | "register" | "forgot";
+type AuthMode = "signin" | "register" | "forgot" | "otp";
 
 /**
  * Validates redirect destination to prevent open-redirect vulnerabilities.
@@ -48,6 +50,8 @@ function LoginFormContent() {
       ? "register"
       : rawMode === "forgot"
       ? "forgot"
+      : rawMode === "otp"
+      ? "otp"
       : "signin";
 
   const nextParam = searchParams.get("next");
@@ -61,6 +65,14 @@ function LoginFormContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  // Mobile OTP fields
+  const [countryCode, setCountryCode] = useState("+91");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [otpPhoneE164, setOtpPhoneE164] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
 
   // UI state
   const [showPassword, setShowPassword] = useState(false);
@@ -101,11 +113,106 @@ function LoginFormContent() {
     };
   }, [supabase, router, targetNext]);
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
+
   // Keep query param in sync with tab when changed manually
   function handleModeChange(newMode: AuthMode) {
     setError(null);
     setSuccessNotice(null);
     setMode(newMode);
+  }
+
+  async function handleSendOtp(e?: FormEvent<HTMLFormElement>) {
+    e?.preventDefault();
+    if (otpCooldown > 0 && otpSent) return;
+    setError(null);
+    setSuccessNotice(null);
+
+    const normalized = normalizePhoneToE164(phoneInput, countryCode);
+    if (!normalized.ok) {
+      setError(normalized.error);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        phone: normalized.e164,
+        options: {
+          shouldCreateUser: true,
+        },
+      });
+
+      if (otpError) {
+        const lower = otpError.message.toLowerCase();
+        if (
+          otpError.status === 429 ||
+          lower.includes("rate limit") ||
+          lower.includes("too many") ||
+          lower.includes("security purposes")
+        ) {
+          setError("Too many OTP requests. Please wait 60 seconds before trying again.");
+          setOtpCooldown(60);
+        } else {
+          setError(otpError.message);
+        }
+        setLoading(false);
+        return;
+      }
+
+      setOtpPhoneE164(normalized.e164);
+      setOtpSent(true);
+      setOtpCooldown(60);
+      setSuccessNotice(`We sent a 6-digit OTP to ${normalized.e164}.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send OTP.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setSuccessNotice(null);
+
+    const cleanToken = otpCode.trim();
+    if (!/^\d{4,8}$/.test(cleanToken)) {
+      setError("Please enter the 6-digit OTP sent to your mobile number.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        phone: otpPhoneE164,
+        token: cleanToken,
+        type: "sms",
+      });
+
+      if (verifyError) {
+        const lower = verifyError.message.toLowerCase();
+        if (lower.includes("expired") || lower.includes("invalid")) {
+          setError("Invalid or expired OTP. Please check the code or request a new OTP.");
+        } else {
+          setError(verifyError.message);
+        }
+        setLoading(false);
+        return;
+      }
+
+      if (data.user) {
+        router.refresh();
+        router.push(targetNext);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "OTP verification failed.");
+      setLoading(false);
+    }
   }
 
   // Handle Sign In submission
@@ -346,6 +453,17 @@ function LoginFormContent() {
             >
               New Customer
             </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("otp")}
+              className={`flex-1 rounded-lg py-2.5 text-xs font-semibold transition ${
+                mode === "otp"
+                  ? "bg-white text-stone-900 shadow-sm"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              Mobile OTP
+            </button>
           </div>
         )}
 
@@ -369,6 +487,120 @@ function LoginFormContent() {
             <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
             <span className="leading-relaxed">{error}</span>
           </div>
+        )}
+
+        {/* MOBILE OTP FORM */}
+        {mode === "otp" && (
+          <form
+            onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}
+            className="mt-6 space-y-4"
+          >
+            <div>
+              <label
+                htmlFor="otp-phone"
+                className="block text-xs font-semibold uppercase tracking-wider text-stone-700"
+              >
+                Mobile Number
+              </label>
+              <div className="mt-1.5 flex gap-2">
+                <select
+                  aria-label="Country code"
+                  value={countryCode}
+                  disabled={otpSent || loading}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm font-medium text-stone-900 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 disabled:bg-stone-100"
+                >
+                  <option value="+91">IN +91</option>
+                  <option value="+1">US +1</option>
+                  <option value="+44">UK +44</option>
+                  <option value="+971">AE +971</option>
+                </select>
+                <div className="relative flex-1">
+                  <Smartphone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                  <input
+                    id="otp-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    required
+                    disabled={otpSent || loading}
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                    placeholder="98765 43210"
+                    className="w-full rounded-xl border border-stone-300 bg-white py-3 pl-10 pr-4 text-sm text-stone-900 placeholder-stone-400 transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 disabled:bg-stone-100"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {otpSent && (
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="otp-code"
+                    className="block text-xs font-semibold uppercase tracking-wider text-stone-700"
+                  >
+                    Enter 6-Digit OTP
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpSent(false);
+                      setOtpCode("");
+                      setError(null);
+                      setSuccessNotice(null);
+                    }}
+                    className="text-xs font-medium text-stone-600 underline hover:text-stone-900"
+                  >
+                    Change number
+                  </button>
+                </div>
+                <div className="relative mt-1.5">
+                  <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                  <input
+                    id="otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={8}
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="123456"
+                    className="w-full rounded-xl border border-stone-300 bg-white py-3 pl-10 pr-4 text-sm tracking-widest text-stone-900 placeholder-stone-400 transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-end">
+                  <button
+                    type="button"
+                    disabled={otpCooldown > 0 || loading}
+                    onClick={() => handleSendOtp()}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline disabled:text-stone-400 disabled:no-underline"
+                  >
+                    {otpCooldown > 0 ? `Resend OTP in ${otpCooldown}s` : "Resend OTP"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  <span>{otpSent ? "Verifying OTP..." : "Sending OTP..."}</span>
+                </>
+              ) : (
+                <>
+                  <span>{otpSent ? "Verify & Sign In" : "Send OTP"}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </form>
         )}
 
         {/* SIGN IN FORM */}

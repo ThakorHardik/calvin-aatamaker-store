@@ -1,373 +1,596 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { AdminHeader } from "@/components/admin/admin-header";
 import { supabase } from "@/lib/supabase/client";
 import {
-  Building,
-  Mail,
-  Save,
+  buildTelHref,
+  buildWhatsAppHref,
+  DEFAULT_GLOBAL_SITE_SETTINGS,
+  normalizeGlobalSiteSettings,
+  type GlobalSiteSettings,
+  type SocialPlatformKey,
+} from "@/lib/support-contact";
+import {
+  CheckCircle2,
+  ExternalLink,
   Globe,
-  Truck,
-  Bell,
+  Loader2,
+  Mail,
+  MessageCircle,
+  Phone,
+  Save,
+  Share2,
+  Store,
 } from "lucide-react";
-import { AdminHeader } from "@/components/admin/admin-header";
-import { AdminToast } from "@/components/admin/admin-toast";
 
-type StoreSettings = {
-  storeName: string;
-  tagline: string;
-  logoUrl: string;
-  faviconUrl: string;
-  contactEmail: string;
-  contactPhone: string;
-  whatsappLink: string;
-  address: string;
-  gstin: string;
-  currency: string;
-  isAcceptingOrders: boolean;
-  maintenanceMessage: string;
-  announcementEnabled: boolean;
-  announcementText: string;
-  announcementLink: string;
-  freeShippingThreshold: number;
+const SOCIAL_PLATFORMS: Array<{ key: SocialPlatformKey; label: string; placeholder: string }> = [
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/calvinaatamaker" },
+  { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/calvinaatamaker" },
+  { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@calvinaatamaker" },
+  { key: "linkedin", label: "LinkedIn", placeholder: "https://linkedin.com/company/calvin" },
+  { key: "pinterest", label: "Pinterest", placeholder: "https://pinterest.com/calvin" },
+  { key: "twitter", label: "X / Twitter", placeholder: "https://x.com/calvin" },
+];
+
+const SOCIAL_DOMAINS: Record<SocialPlatformKey, string[]> = {
+  instagram: ["instagram.com"],
+  facebook: ["facebook.com", "fb.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  linkedin: ["linkedin.com"],
+  pinterest: ["pinterest.com", "pin.it"],
+  twitter: ["x.com", "twitter.com"],
 };
 
-const defaultSettings: StoreSettings = {
-  storeName: "CALVIN AATAMAKER",
-  tagline: "India's Premier Domestic Flour Mills",
-  logoUrl: "",
-  faviconUrl: "",
-  contactEmail: "care@calvinaatamaker.com",
-  contactPhone: "+91 98765 43210",
-  whatsappLink: "https://wa.me/919876543210",
-  address: "Plot 42, GIDC Engineering Zone, Ahmedabad, Gujarat 382445, India",
-  gstin: "24AAAAA0000A1Z5",
-  currency: "INR (₹)",
-  isAcceptingOrders: true,
-  maintenanceMessage: "Storefront is briefly undergoing scheduled maintenance. We will be back online shortly.",
-  announcementEnabled: true,
-  announcementText: "Free Doorstep Delivery Across India · 5-Year Domestic Motor Warranty",
-  announcementLink: "/products",
-  freeShippingThreshold: 0,
-};
+function validateSocialUrl(platform: SocialPlatformKey, rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "URL must start with https://";
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const allowed = SOCIAL_DOMAINS[platform];
+    if (!allowed.some((d) => host === d || host.endsWith(`.${d}`))) {
+      return `Please enter a valid ${platform} URL.`;
+    }
+    return null;
+  } catch {
+    return "Please enter a valid URL (e.g. https://...).";
+  }
+}
 
-export default function AdminSettingsPage() {
-  const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
-  const [toast, setToast] = useState<{ message: string; variant: "success" | "error" | "info" } | null>(null);
+export default function AdminGlobalSettingsPage() {
+  const [settings, setSettings] = useState<GlobalSiteSettings>(
+    DEFAULT_GLOBAL_SITE_SETTINGS
+  );
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<SocialPlatformKey, string>>
+  >({});
+  const [statusMessage, setStatusMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
-    async function loadSettings() {
+    async function load() {
+      setLoading(true);
       try {
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from("store_settings")
           .select("value, setting_value")
           .eq("setting_key", "general_store_settings")
           .maybeSingle();
-
-        if (!error && data) {
-          const remote = (data.value || data.setting_value) as Partial<StoreSettings>;
-          if (remote && typeof remote === "object") {
-            setSettings((prev) => ({ ...prev, ...remote }));
-            localStorage.setItem("calvin-store-settings", JSON.stringify({ ...defaultSettings, ...remote }));
-            return;
-          }
+        const payload = (data?.value || data?.setting_value) as Record<
+          string,
+          unknown
+        > | null;
+        if (payload) {
+          setSettings(normalizeGlobalSiteSettings(payload));
         }
       } catch {
-        // Fallback to local storage
+        // use defaults
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
+
+  const updateField = <K extends keyof GlobalSiteSettings>(
+    key: K,
+    value: GlobalSiteSettings[K]
+  ) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
+    setStatusMessage(null);
+  };
+
+  const updateSocial = (
+    platform: SocialPlatformKey,
+    patch: { enabled?: boolean; url?: string }
+  ) => {
+    setSettings((prev) => ({
+      ...prev,
+      socialLinks: {
+        ...prev.socialLinks,
+        [platform]: {
+          ...prev.socialLinks[platform],
+          ...patch,
+        },
+      },
+    }));
+    setIsDirty(true);
+    setStatusMessage(null);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+
+    if (!settings.supportPhone.trim()) {
+      setStatusMessage({
+        type: "error",
+        text: "Primary Contact Number is required.",
+      });
+      return;
+    }
+
+    const nextSocialErrors: Partial<Record<SocialPlatformKey, string>> = {};
+    const trimmedSocials = { ...settings.socialLinks };
+    (Object.keys(trimmedSocials) as SocialPlatformKey[]).forEach((key) => {
+      const cfg = trimmedSocials[key];
+      const cleanUrl = (cfg?.url || "").trim();
+      trimmedSocials[key] = { ...cfg, url: cleanUrl };
+      if (cfg?.enabled && cleanUrl) {
+        const err = validateSocialUrl(key, cleanUrl);
+        if (err) nextSocialErrors[key] = err;
+      }
+    });
+
+    if (Object.keys(nextSocialErrors).length > 0) {
+      setSocialErrors(nextSocialErrors);
+      setStatusMessage({
+        type: "error",
+        text: "Please fix the invalid Social Media URL(s) highlighted below.",
+      });
+      return;
+    }
+    setSocialErrors({});
+
+    const payloadToSave: GlobalSiteSettings = {
+      ...settings,
+      socialLinks: trimmedSocials,
+    };
+
+    setSaving(true);
+    setStatusMessage(null);
+
+    try {
+      const { error } = await supabase.from("store_settings").upsert(
+        {
+          setting_key: "general_store_settings",
+          value: payloadToSave,
+          setting_value: payloadToSave,
+          is_public: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "setting_key" }
+      );
+
+      if (error) {
+        throw error;
+      }
+
+      setSettings(payloadToSave);
+      try {
+        localStorage.setItem("calvin-store-settings", JSON.stringify(payloadToSave));
+        window.dispatchEvent(new Event("calvin-settings-updated"));
+      } catch {
+        // ignore storage errors
       }
 
       try {
-        const saved = localStorage.getItem("calvin-store-settings");
-        if (saved) {
-          setSettings((prev) => ({ ...prev, ...JSON.parse(saved) }));
-        }
+        await fetch("/api/admin/revalidate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: "/" }),
+        });
       } catch {
-        // Use defaults
-      }
-    }
-
-    loadSettings();
-  }, []);
-
-  function updateField<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
-    setSettings((prev) => ({ ...prev, [key]: value }));
-    setIsDirty(true);
-  }
-
-  async function handleSaveSettings(e: FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-
-    try {
-      const { error: upsertError } = await supabase.from("store_settings").upsert({
-        setting_key: "general_store_settings",
-        category: "general",
-        description: "Global business parameters, contact, and announcement bar",
-        value: settings,
-        setting_value: settings,
-        is_public: true,
-        updated_at: new Date().toISOString(),
-      });
-
-      if (upsertError) {
-        throw new Error(`Failed to save settings to database: ${upsertError.message}`);
+        // non-blocking revalidation
       }
 
-      localStorage.setItem("calvin-store-settings", JSON.stringify(settings));
       setIsDirty(false);
-      window.dispatchEvent(new Event("calvin-settings-updated"));
-      setToast({ message: "Store settings updated successfully in Supabase.", variant: "success" });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Error saving settings";
-      setToast({ message: msg, variant: "error" });
+      setStatusMessage({
+        type: "success",
+        text: "Global Website Settings saved and synced across the storefront.",
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Failed to save Global Website Settings.",
+      });
     } finally {
       setSaving(false);
     }
-  }
+  };
 
   return (
-    <main className="flex-1 p-5 sm:p-7 lg:p-10 max-w-[1300px] mx-auto w-full">
+    <div className="min-h-screen bg-stone-50 pb-16">
       <AdminHeader
-        title="Store Settings"
-        subtitle="Manage business contact details, announcement bars, order acceptance state, and store policies."
-        breadcrumbs={[{ label: "Brand & Settings" }, { label: "Store Settings" }]}
-        actions={
-          <button
-            onClick={handleSaveSettings}
-            disabled={saving}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition ${
-              isDirty ? "bg-[#bf1e2e] hover:bg-[#a01824]" : "bg-stone-900 hover:bg-stone-800"
-            }`}
-          >
-            <Save size={14} />
-            {saving ? "Saving..." : isDirty ? "Save Settings *" : "Settings Saved"}
-          </button>
-        }
+        title="Global Website Settings"
+        subtitle="Manage your website's contact information, social media accounts and shared links from one place."
       />
 
-      {toast && (
-        <AdminToast
-          message={toast.message}
-          variant={toast.variant}
-          onDismiss={() => setToast(null)}
-          className="mb-5"
-        />
-      )}
-
-      <form onSubmit={handleSaveSettings} className="space-y-6">
-        {/* Section 1: Business Identity */}
-        <section className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2 pb-3 border-b border-stone-100">
-            <Building size={16} className="text-[#bf1e2e]" />
-            Brand Profile & Identification
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Store Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={settings.storeName}
-                onChange={(e) => updateField("storeName", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Brand Tagline
-              </label>
-              <input
-                type="text"
-                value={settings.tagline}
-                onChange={(e) => updateField("tagline", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-6">
+        {loading ? (
+          <div className="flex items-center justify-center py-20 text-sm text-stone-500 gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Loading Global Website Settings...</span>
           </div>
+        ) : (
+          <form onSubmit={handleSave} className="space-y-6">
+            {statusMessage && (
+              <div
+                className={`rounded-xl border px-4 py-3 text-sm font-medium flex items-center gap-2 ${
+                  statusMessage.type === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-red-200 bg-red-50 text-red-800"
+                }`}
+              >
+                {statusMessage.type === "success" && (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                )}
+                <span>{statusMessage.text}</span>
+              </div>
+            )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                GSTIN / Tax ID
-              </label>
-              <input
-                type="text"
-                value={settings.gstin}
-                onChange={(e) => updateField("gstin", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-mono uppercase outline-none focus:border-[#bf1e2e]"
-              />
+            {/* 1. Contact Information */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                <Phone className="h-4 w-4 text-stone-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    1. Contact Information
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Used for phone call links, header/footer support, and customer care.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Primary Contact Number (Call Us) *
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.supportPhone}
+                    onChange={(e) => updateField("supportPhone", e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-[11px] text-stone-500">
+                    Generates: <code>{buildTelHref(settings.supportPhone)}</code>
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Secondary Contact Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.secondaryPhone}
+                    onChange={(e) => updateField("secondaryPhone", e.target.value)}
+                    placeholder="+91 ..."
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Customer Support Email
+                  </label>
+                  <input
+                    type="email"
+                    value={settings.supportEmail}
+                    onChange={(e) => updateField("supportEmail", e.target.value)}
+                    placeholder="care@calvinaatamaker.com"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Business Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={settings.businessEmail}
+                    onChange={(e) => updateField("businessEmail", e.target.value)}
+                    placeholder="business@calvinaatamaker.com"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Customer Support Hours
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.supportHours}
+                    onChange={(e) => updateField("supportHours", e.target.value)}
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Business Address (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.businessAddress}
+                    onChange={(e) => updateField("businessAddress", e.target.value)}
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 2. WhatsApp Settings */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                <MessageCircle className="h-4 w-4 text-emerald-600" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    2. WhatsApp Settings
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Independent WhatsApp number and default message used across navbar, footer, and product enquiry buttons.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    WhatsApp Number (with country code)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.whatsappNumber}
+                    onChange={(e) => updateField("whatsappNumber", e.target.value)}
+                    placeholder="919876543210"
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Default WhatsApp Message
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.whatsappDefaultMessage}
+                    onChange={(e) =>
+                      updateField("whatsappDefaultMessage", e.target.value)
+                    }
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-stone-500 break-all">
+                Preview link:{" "}
+                <code>
+                  {buildWhatsAppHref(
+                    settings.whatsappNumber,
+                    settings.supportPhone,
+                    settings.whatsappDefaultMessage
+                  )}
+                </code>
+              </p>
+            </section>
+
+            {/* 3. Social Media */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                <Share2 className="h-4 w-4 text-stone-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    3. Social Media
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Only enabled platforms with valid URLs appear on the storefront.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {SOCIAL_PLATFORMS.map((p) => {
+                  const cfg = settings.socialLinks[p.key];
+                  return (
+                    <div
+                      key={p.key}
+                      className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3"
+                    >
+                      <label className="inline-flex items-center gap-2 min-w-[130px] text-xs font-semibold text-stone-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cfg.enabled}
+                          onChange={(e) =>
+                            updateSocial(p.key, { enabled: e.target.checked })
+                          }
+                          className="rounded border-stone-300"
+                        />
+                        <span>{p.label}</span>
+                      </label>
+                      <div className="flex-1 space-y-1">
+                        <input
+                          type="text"
+                          value={cfg.url}
+                          onChange={(e) => {
+                            updateSocial(p.key, { url: e.target.value });
+                            if (socialErrors[p.key]) {
+                              setSocialErrors((prev) => ({ ...prev, [p.key]: undefined }));
+                            }
+                          }}
+                          placeholder={p.placeholder}
+                          disabled={!cfg.enabled}
+                          className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs disabled:opacity-50"
+                        />
+                        {socialErrors[p.key] && (
+                          <p className="text-[11px] font-medium text-red-600">
+                            {socialErrors[p.key]}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 4. Shared External Links */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                <Globe className="h-4 w-4 text-stone-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    4. Shared External Links
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Common external URLs shared across product sharing and storefront links.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Official Website URL
+                  </label>
+                  <input
+                    type="url"
+                    value={settings.officialWebsiteUrl}
+                    onChange={(e) =>
+                      updateField("officialWebsiteUrl", e.target.value)
+                    }
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Marketplace / Amazon Store URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={settings.amazonStoreUrl}
+                    onChange={(e) => updateField("amazonStoreUrl", e.target.value)}
+                    placeholder="https://www.amazon.in/..."
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 5. Business & Brand Information */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                <Store className="h-4 w-4 text-stone-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    5. Business &amp; Brand Information
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Reusable brand text displayed in the footer and support areas.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Brand Display Name
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.brandName}
+                    onChange={(e) => updateField("brandName", e.target.value)}
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Copyright Brand Name
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.copyrightBrandName}
+                    onChange={(e) =>
+                      updateField("copyrightBrandName", e.target.value)
+                    }
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Footer Brand Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={settings.footerBrandDescription}
+                    onChange={(e) =>
+                      updateField("footerBrandDescription", e.target.value)
+                    }
+                    className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Save Bar */}
+            <div className="flex items-center justify-between gap-4 pt-2">
+              <span className="text-xs text-stone-500">
+                {isDirty ? "You have unsaved changes." : "All changes saved."}
+              </span>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-50 cursor-pointer"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                <span>{saving ? "Saving..." : "Save Global Settings"}</span>
+              </button>
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Store Currency
-              </label>
-              <input
-                type="text"
-                readOnly
-                value={settings.currency}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-semibold text-stone-600 outline-none"
-              />
-              <span className="text-[10px] text-stone-400 mt-1 block">CALVIN AATAMAKER operates exclusively in Indian Rupees (₹).</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: Contact & Support */}
-        <section className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2 pb-3 border-b border-stone-100">
-            <Mail size={16} className="text-[#bf1e2e]" />
-            Customer Contact & Support Channels
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Support Email Address
-              </label>
-              <input
-                type="email"
-                required
-                value={settings.contactEmail}
-                onChange={(e) => updateField("contactEmail", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Helpline Phone
-              </label>
-              <input
-                type="tel"
-                value={settings.contactPhone}
-                onChange={(e) => updateField("contactPhone", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                WhatsApp Support Link
-              </label>
-              <input
-                type="text"
-                value={settings.whatsappLink}
-                onChange={(e) => updateField("whatsappLink", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-              Registered Physical / Factory Address
-            </label>
-            <textarea
-              rows={2}
-              value={settings.address}
-              onChange={(e) => updateField("address", e.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs outline-none focus:border-[#bf1e2e]"
-            />
-          </div>
-        </section>
-
-        {/* Section 3: Announcement Bar & Shipping Display */}
-        <section className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2 pb-3 border-b border-stone-100">
-            <Bell size={16} className="text-[#bf1e2e]" />
-            Storefront Announcement Bar
-          </h2>
-
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="announcement-toggle"
-              checked={settings.announcementEnabled}
-              onChange={(e) => updateField("announcementEnabled", e.target.checked)}
-              className="h-4 w-4 rounded text-[#bf1e2e]"
-            />
-            <label htmlFor="announcement-toggle" className="text-xs font-semibold text-stone-800 cursor-pointer">
-              Enable top announcement banner on storefront
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Banner Message Text
-              </label>
-              <input
-                type="text"
-                value={settings.announcementText}
-                onChange={(e) => updateField("announcementText", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                Click Destination URL
-              </label>
-              <input
-                type="text"
-                value={settings.announcementLink}
-                onChange={(e) => updateField("announcementLink", e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-[#bf1e2e]"
-              />
-            </div>
-          </div>
-
-          {/* Shipping Safety Note */}
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-3.5 text-xs text-stone-600 flex items-start gap-2.5">
-            <Truck size={16} className="text-stone-500 shrink-0 mt-0.5" />
-            <p>
-              <strong>Shipping Configuration Guard:</strong> Storefront displays free pan-India doorstep delivery. Per enterprise specification, modifying shipping settings here updates storefront guidance, while core transactional rates in `create_checkout_order` remain strictly managed until authorized.
-            </p>
-          </div>
-        </section>
-
-        {/* Section 4: Store Availability */}
-        <section className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-stone-900 flex items-center gap-2 pb-3 border-b border-stone-100">
-            <Globe size={16} className="text-[#bf1e2e]" />
-            Storefront Operation Status
-          </h2>
-
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="order-accepting"
-              checked={settings.isAcceptingOrders}
-              onChange={(e) => updateField("isAcceptingOrders", e.target.checked)}
-              className="h-4 w-4 rounded text-[#bf1e2e]"
-            />
-            <label htmlFor="order-accepting" className="text-xs font-semibold text-stone-800 cursor-pointer">
-              Store is Live & Accepting Online Orders
-            </label>
-          </div>
-
-          {!settings.isAcceptingOrders && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-amber-800 mb-1">
-                Maintenance Notice Message
-              </label>
-              <textarea
-                rows={2}
-                value={settings.maintenanceMessage}
-                onChange={(e) => updateField("maintenanceMessage", e.target.value)}
-                className="w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3.5 py-2 text-xs outline-none"
-              />
-            </div>
-          )}
-        </section>
-      </form>
-    </main>
+          </form>
+        )}
+      </div>
+    </div>
   );
 }

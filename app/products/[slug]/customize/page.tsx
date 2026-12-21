@@ -1890,7 +1890,7 @@ function PersonalizationStudioContent() {
                   </span>
                 </div>
               )}
-              {formattedDimensions && (
+              {product.slug !== "customize-attamakerr-8ccf55" && formattedDimensions && (
                 <div className="rounded-xl border border-stone-200/80 bg-white p-3 shadow-2xs flex-1 min-w-[140px]">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Dimensions</span>
                   <span className="text-xs font-mono font-bold text-stone-800 mt-0.5 block">
@@ -1898,7 +1898,7 @@ function PersonalizationStudioContent() {
                   </span>
                 </div>
               )}
-              {formattedWeight && (
+              {product.slug !== "customize-attamakerr-8ccf55" && formattedWeight && (
                 <div className="rounded-xl border border-stone-200/80 bg-white p-3 shadow-2xs flex-1 min-w-[100px]">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">Weight</span>
                   <span className="text-xs font-mono font-bold text-stone-800 mt-0.5 block">
@@ -1907,31 +1907,33 @@ function PersonalizationStudioContent() {
                 </div>
               )}
               {/* Compact Step 01 / Step 02 Studio Switcher */}
-              <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVisualStageMode("2d")}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
-                    visualStageMode === "2d"
-                      ? "bg-[#414D43] text-white shadow-xs"
-                      : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
-                  }`}
-                >
-                  <span>01 — Customize Your Door</span>
-                </button>
-                <span className="text-[#B18D60] text-xs font-bold select-none" aria-hidden="true">→</span>
-                <button
-                  type="button"
-                  onClick={() => setVisualStageMode("3d")}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
-                    visualStageMode === "3d"
-                      ? "bg-[#414D43] text-white shadow-xs"
-                      : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
-                  }`}
-                >
-                  <span>02 — 3D Preview</span>
-                </button>
-              </div>
+              {product.slug !== "customize-attamakerr-8ccf55" && (
+                <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisualStageMode("2d")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
+                      visualStageMode === "2d"
+                        ? "bg-[#414D43] text-white shadow-xs"
+                        : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
+                    }`}
+                  >
+                    <span>01 — Customize Your Door</span>
+                  </button>
+                  <span className="text-[#B18D60] text-xs font-bold select-none" aria-hidden="true">→</span>
+                  <button
+                    type="button"
+                    onClick={() => setVisualStageMode("3d")}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold tracking-wide transition ${
+                      visualStageMode === "3d"
+                        ? "bg-[#414D43] text-white shadow-xs"
+                        : "bg-[#FAF7F2] text-[#414D43] border border-[#EAE3D8] hover:border-[#B18D60]"
+                    }`}
+                  >
+                    <span>02 — 3D Preview</span>
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
@@ -1939,6 +1941,187 @@ function PersonalizationStudioContent() {
           {/* RIGHT COLUMN: GUIDED STEP-BY-STEP CUSTOMIZATION CONTROLS                */}
           {/* ----------------------------------------------------------------------- */}
           <section className="lg:col-span-5 xl:col-span-5">
+            {product.slug === "customize-attamakerr-8ccf55" ? (
+              <div
+                style={{ fontFamily: '"Manrope", -apple-system, BlinkMacSystemFont, sans-serif' }}
+                className="rounded-2xl border border-[#E8D6B9] bg-[#FAF6F0] p-6 sm:p-7 shadow-sm"
+              >
+                {/* 1. Product Identity */}
+                <div className="pb-5 border-b border-[#E8D6B9]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#762632]">
+                      <Wheat size={13} className="text-[#B28A50]" />
+                      {product.categories?.name || "Classic Flour Mill"}
+                    </span>
+                    <span className="text-[11px] font-mono text-[#77706A]">
+                      SKU: {selectedVariant?.sku || product.sku || "CALVIN-01"}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2.5">
+                    <span className="h-[1px] w-7 bg-[#B28A50]" aria-hidden="true" />
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B28A50]">
+                      Bespoke Studio
+                    </span>
+                  </div>
+
+                  <h1 className="mt-1.5 text-2xl sm:text-[28px] font-bold tracking-[-0.02em] text-[#292525] leading-[1.2]">
+                    Make It Yours
+                  </h1>
+                  <p className="mt-1.5 text-[13px] text-[#77706A] leading-relaxed">
+                    Personalise your front door with a design that tells your story.
+                  </p>
+
+                  {/* Price */}
+                  <div className="mt-5 flex items-baseline justify-between gap-3">
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#77706A]">
+                        Your Total
+                      </span>
+                      <span className="mt-0.5 block text-[28px] font-bold tracking-[-0.02em] text-[#762632] leading-tight">
+                        {formatINR(finalUnitPrice * quantity)}
+                      </span>
+                    </div>
+                    {customizationPriceDelta > 0 ? (
+                      <span className="text-[11px] font-mono font-medium text-[#762632] border-b border-[#B28A50] pb-0.5">
+                        +{formatINR(customizationPriceDelta)} upgrades
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-[#77706A]">
+                        Inclusive of all taxes
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Personalization & Artwork Status */}
+                <div className="py-5 border-b border-[#E8D6B9] space-y-3">
+                  <div>
+                    <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[#292525]">
+                      Personalise Your Front Door
+                    </h2>
+                    <p className="mt-1 text-xs text-[#77706A] leading-relaxed">
+                      Add a family crest, meaningful inscription, or favourite photograph.
+                    </p>
+                  </div>
+
+                  <div className="flex items-start gap-3 pt-1">
+                    <Sparkles size={15} className="text-[#762632] mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#292525]">
+                          {canvasLayers.filter((l) => l.visible).length === 0
+                            ? "Your design starts here"
+                            : `${canvasLayers.filter((l) => l.visible).length} active artwork ${canvasLayers.filter((l) => l.visible).length === 1 ? "layer" : "layers"}`}
+                        </span>
+                        <span className="text-[11px] font-mono font-medium text-[#B28A50]">
+                          {canvasLayers.filter((l) => l.visible).length} active
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#77706A] leading-relaxed">
+                        {canvasLayers.filter((l) => l.visible).length === 0
+                          ? "No custom artwork has been added yet. Use the editor to add your preferred text or photo."
+                          : "Your custom artwork is live on the front door preview."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Printing & Finish Information */}
+                <div className="py-4 border-b border-[#E8D6B9] flex items-start gap-3">
+                  <ShieldCheck size={16} className="text-[#B28A50] mt-0.5 shrink-0" />
+                  <div>
+                    <h3 className="text-xs font-semibold text-[#292525]">
+                      Food-Grade UV Surface Printing
+                    </h3>
+                    <p className="mt-1 text-[11px] text-[#77706A] leading-relaxed">
+                      Custom inscriptions and family photographs are precision UV-printed onto the front panel with scratch-resistant, heat-stable clear sealing.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 4. Secondary Navigation */}
+                <div className="py-4 border-b border-[#E8D6B9] flex items-center gap-6 text-xs font-medium text-[#762632]">
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="inline-flex items-center gap-1.5 hover:text-[#551923] transition-colors group"
+                  >
+                    <ArrowRight size={13} className="text-[#B28A50] group-hover:translate-x-0.5 transition-transform" />
+                    <span>Product Overview</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setVisualStageMode("3d")}
+                    className="inline-flex items-center gap-1.5 hover:text-[#551923] transition-colors group"
+                  >
+                    <Rotate3d size={13} className="text-[#B28A50]" />
+                    <span>Inspect in 3D</span>
+                  </button>
+                </div>
+
+                {/* Validation Feedback */}
+                {validationError && (
+                  <div className="mt-4 rounded-lg bg-[#762632]/10 border border-[#762632]/30 px-3.5 py-2.5 text-xs text-[#551923]">
+                    {validationError}
+                  </div>
+                )}
+
+                {/* 5. Quantity & Purchase Area */}
+                <div className="pt-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#292525]">
+                      Quantity
+                    </span>
+                    <div className="inline-flex items-center rounded-lg border border-[#E8D6B9] bg-white">
+                      <button
+                        type="button"
+                        aria-label="Decrease quantity"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        disabled={quantity <= 1}
+                        className="h-9 w-9 inline-flex items-center justify-center text-sm font-semibold text-[#762632] disabled:opacity-35 hover:bg-[#FAF6F0] rounded-l-lg transition-colors"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[2.5rem] text-center text-xs font-mono font-semibold text-[#292525]">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Increase quantity"
+                        onClick={() => {
+                          const maxStock = selectedVariant?.stock_quantity ?? product.stock_quantity ?? 99;
+                          setQuantity((q) => Math.min(maxStock > 0 ? maxStock : 99, q + 1));
+                        }}
+                        className="h-9 w-9 inline-flex items-center justify-center text-sm font-semibold text-[#762632] hover:bg-[#FAF6F0] rounded-r-lg transition-colors"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => executeAddToCartOrBuyNow(false)}
+                      disabled={!isAvailable || addingToCart || buyingNow}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#762632] px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-white shadow-sm hover:bg-[#551923] active:scale-[0.99] disabled:opacity-50 transition-all"
+                    >
+                      <ShoppingBag size={14} />
+                      <span>{addingToCart ? "Adding..." : "Add to Cart"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => executeAddToCartOrBuyNow(true)}
+                      disabled={!isAvailable || addingToCart || buyingNow}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#B28A50] px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#292525] shadow-sm hover:bg-[#9E7841] active:scale-[0.99] disabled:opacity-50 transition-all"
+                    >
+                      <Zap size={14} />
+                      <span>{buyingNow ? "Proceeding..." : "Buy Now"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
               {/* Product Header & Live Price */}
               <div className="border-b border-stone-100 pb-4">
@@ -2518,6 +2701,7 @@ function PersonalizationStudioContent() {
                 </div>
               )}
             </div>
+            )}
           </section>
         </div>
       </main>

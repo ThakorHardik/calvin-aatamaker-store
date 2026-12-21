@@ -15,8 +15,10 @@ import {
   Eye,
   HelpCircle,
   IndianRupee,
+  MapPin,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import ProfileEditor from "@/components/account/profile-editor";
 import StorefrontHeader from "@/components/storefront-header";
 import StorefrontFooter from "@/components/storefront-footer";
 
@@ -206,7 +208,10 @@ export default async function AccountPage() {
               Hello, {customerName}
             </h1>
             <p className="mt-1 text-sm text-stone-600">
-              Signed in as <span className="font-medium text-stone-900">{user.email}</span>
+              Signed in as{" "}
+              <span className="font-medium text-stone-900">
+                {user.phone || user.email}
+              </span>
             </p>
           </div>
 
@@ -219,6 +224,39 @@ export default async function AccountPage() {
               <span>Sign Out</span>
             </button>
           </form>
+        </div>
+
+        {/* Profile & Address Book Shortcuts */}
+        <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <ProfileEditor
+              userId={user.id}
+              initialFullName={customerName}
+              email={user.email ?? null}
+              verifiedPhone={user.phone ?? null}
+              phoneConfirmedAt={user.phone_confirmed_at ?? null}
+            />
+          </div>
+          <Link
+            href="/account/addresses"
+            className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition hover:border-stone-300 hover:shadow"
+          >
+            <div>
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+                <MapPin className="h-5 w-5" />
+              </div>
+              <h2 className="mt-3 font-display text-base font-bold text-stone-900">
+                Delivery Addresses
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                Add, edit, or set your default Indian delivery address.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]">
+              <span>Manage Addresses</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </Link>
         </div>
 
         {/* Overview Stat Cards */}
