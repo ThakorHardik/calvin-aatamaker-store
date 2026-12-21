@@ -140,27 +140,9 @@ export default function HomepageProductCollection({
     }, 3200);
   }
 
-  // Display active products; fallback to seed product if list empty
+  // Display only selected Best Sellers (is_featured === true)
   const displayProducts = useMemo(() => {
-    if (products.length > 0) return products;
-    return [
-      {
-        id: "default-seed",
-        name: "CALVIN Automatic Atta Maker",
-        slug: "compact-domestic-aatamaker-20c2f7",
-        sku: "CAL-DOM-01",
-        short_description: "Compact flour mill designed for modern Indian kitchens.",
-        description: "Stone-ground domestic atta chakki for daily fresh flour.",
-        price: 18999,
-        compare_at_price: 24999,
-        stock_quantity: 97,
-        dimensions_cm: { depth: "34", width: "48", height: "88" },
-        weight_kg: null,
-        is_customisable: true,
-        is_featured: true,
-        image: "/images/compact-atta-chakki.jpeg",
-      },
-    ];
+    return products.filter((p) => p.is_featured);
   }, [products]);
 
   return (
@@ -208,6 +190,16 @@ export default function HomepageProductCollection({
         </div>
 
         {/* Best Sellers Responsive Grid */}
+        {displayProducts.length === 0 ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-[#EAE3D8] bg-white px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-[#242424]">
+              No Best Sellers selected yet.
+            </p>
+            <p className="mt-1 text-xs text-[#5E5854]">
+              Select products as Best Sellers in Admin → Products to feature them here.
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6 items-stretch">
           {displayProducts.map((product) => {
             const comparePrice = product.compare_at_price;
@@ -218,19 +210,19 @@ export default function HomepageProductCollection({
                 )
                 : null;
 
-              return (
-                <div
-                  key={product.id}
-                  onMouseEnter={() => setHoveredId(product.id)}
-                  onMouseLeave={() => setHoveredId((prev) => (prev === product.id ? null : prev))}
-                  className="group relative flex flex-col justify-between rounded-2xl border border-[#EAE3D8] bg-white p-3.5 sm:p-5 shadow-[0_2px_8px_rgba(20,18,17,0.03)] transition-all duration-300 hover:border-[#B18D60]/55 hover:shadow-[0_8px_20px_rgba(20,18,17,0.06)] min-w-0"
-                >
-                  <div>
-                    {/* Top Badge: Best Seller */}
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="rounded-full bg-[#C82026] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                        Best Seller
-                      </span>
+            return (
+              <div
+                key={product.id}
+                onMouseEnter={() => setHoveredId(product.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === product.id ? null : prev))}
+                className="group relative flex flex-col justify-between rounded-2xl border border-[#EAE3D8] bg-white p-3.5 sm:p-5 shadow-[0_2px_8px_rgba(20,18,17,0.03)] transition-all duration-300 hover:border-[#B18D60]/55 hover:shadow-[0_8px_20px_rgba(20,18,17,0.06)] min-w-0"
+              >
+                <div>
+                  {/* Top Badge: Best Seller */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="rounded-full bg-[#C82026] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      Best Seller
+                    </span>
                   </div>
 
                   {/* Product Image Stage */}
@@ -266,20 +258,20 @@ export default function HomepageProductCollection({
                     </Link>
                   </div>
 
-                    {/* Product Details */}
-                    <div className="flex flex-col gap-1.5">
-                      <Link
-                        href={`/products/${product.slug}`}
-                        className="font-display text-sm sm:text-base font-bold leading-snug text-[#141211] transition-colors group-hover:text-[#C82026] break-words line-clamp-2 min-h-[2.5rem]"
-                      >
-                        {product.name}
-                      </Link>
+                  {/* Product Details */}
+                  <div className="flex flex-col gap-1.5">
+                    <Link
+                      href={`/products/${product.slug}`}
+                      className="font-display text-sm sm:text-base font-bold leading-snug text-[#141211] transition-colors group-hover:text-[#C82026] break-words line-clamp-2 min-h-[2.5rem]"
+                    >
+                      {product.name}
+                    </Link>
 
-                      <p className="line-clamp-2 min-h-[2.25rem] text-[11px] sm:text-xs leading-relaxed text-[#5E5854]">
-                        {product.short_description || ""}
-                      </p>
-                    </div>
+                    <p className="line-clamp-2 min-h-[2.25rem] text-[11px] sm:text-xs leading-relaxed text-[#5E5854]">
+                      {product.short_description || ""}
+                    </p>
                   </div>
+                </div>
 
                 {/* Pricing & Actions */}
                 <div className="mt-3 flex flex-col gap-2">
@@ -302,38 +294,39 @@ export default function HomepageProductCollection({
                     )}
                   </div>
 
-                      {discountPercent && (
-                        <span className="text-[11px] font-semibold text-[#C82026]">
-                          {discountPercent}% off
-                        </span>
-                      )}
-                    </div>
-
-                  {/* Actions: Add to Cart & View Details */}
-                  <div className="mt-1 flex items-center gap-2 pt-2.5 border-t border-[#F3EDE4]">
-                    <button
-                      type="button"
-                      onClick={() => addToCart(product)}
-                      disabled={product.stock_quantity <= 0}
-                      className="flex-1 min-w-0 min-h-[40px] flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl bg-[#242424] px-2 sm:px-3 py-2 text-[10.5px] sm:text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#3A3A3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B18D60] focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                    >
-                      <ShoppingBag size={13} className="hidden min-[400px]:inline shrink-0" />
-                      <span>Add to Cart</span>
-                    </button>
-
-                    <Link
-                      href={`/products/${product.slug}`}
-                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[#DDD5C9] bg-[#FAF8F5] p-2 text-[#141211] transition-colors hover:border-[#C82026] hover:text-[#C82026]"
-                      title="View product details"
-                      aria-label={`View ${product.name}`}
-                    >
-                      <ArrowRight size={15} />
-                    </Link>
-                  </div>
+                  {discountPercent && (
+                    <span className="text-[11px] font-semibold text-[#C82026]">
+                      {discountPercent}% off
+                    </span>
+                  )}
                 </div>
+
+                {/* Actions: Add to Cart & View Details */}
+                <div className="mt-1 flex items-center gap-2 pt-2.5 border-t border-[#F3EDE4]">
+                  <button
+                    type="button"
+                    onClick={() => addToCart(product)}
+                    disabled={product.stock_quantity <= 0}
+                    className="flex-1 min-w-0 min-h-[40px] flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl bg-[#242424] px-2 sm:px-3 py-2 text-[10.5px] sm:text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#3A3A3A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B18D60] focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                  >
+                    <ShoppingBag size={13} className="hidden min-[400px]:inline shrink-0" />
+                    <span>Add to Cart</span>
+                  </button>
+
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[#DDD5C9] bg-[#FAF8F5] p-2 text-[#141211] transition-colors hover:border-[#C82026] hover:text-[#C82026]"
+                    title="View product details"
+                    aria-label={`View ${product.name}`}
+                  >
+                    <ArrowRight size={15} />
+                  </Link>
+                </div>
+              </div>
             );
           })}
         </div>
+        )}
       </div>
     </section>
   );

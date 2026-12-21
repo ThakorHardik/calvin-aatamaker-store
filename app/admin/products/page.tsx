@@ -1037,12 +1037,41 @@ export default function ProductsAdminPage() {
     }
   }
 
+  const [bestSellersOnly, setBestSellersOnly] = useState(false);
+  const [savingBestSellerId, setSavingBestSellerId] = useState<string | null>(null);
+
+  async function toggleBestSeller(product: (typeof products)[number]) {
+    const nextValue = !product.is_featured;
+    setSavingBestSellerId(product.id);
+    setNotice("");
+    const { error: updateErr } = await supabase
+      .from("products")
+      .update({ is_featured: nextValue })
+      .eq("id", product.id);
+    setSavingBestSellerId(null);
+    if (updateErr) {
+      setNotice(`Failed to update Best Seller status: ${updateErr.message}`);
+      return;
+    }
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, is_featured: nextValue } : p))
+    );
+    setNotice(
+      nextValue
+        ? `"${product.name}" added to homepage Best Sellers.`
+        : `"${product.name}" removed from homepage Best Sellers.`
+    );
+  }
+
+  const bestSellerCount = products.filter((p) => p.is_featured).length;
+
   const visibleProducts = products.filter(
     (product) =>
       `${product.name} ${product.sku ?? ""} ${product.categories?.name ?? ""}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
-      (!activeOnly || product.is_active),
+      (!activeOnly || product.is_active) &&
+      (!bestSellersOnly || product.is_featured),
   );
 
   if (checking) {
@@ -2443,6 +2472,15 @@ export default function ProductsAdminPage() {
                 />{" "}
                 Published only
               </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={bestSellersOnly}
+                  onChange={(e) => setBestSellersOnly(e.target.checked)}
+                  className="accent-red-700"
+                />{" "}
+                Best Sellers ({bestSellerCount})
+              </label>
             </div>
           </div>
 
@@ -2518,6 +2556,22 @@ export default function ProductsAdminPage() {
                                   Personalisation enabled
                                 </p>
                               )}
+                              <label className="mt-2 inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-medium text-stone-700 cursor-pointer hover:border-red-300">
+                                <input
+                                  type="checkbox"
+                                  checked={product.is_featured}
+                                  disabled={savingBestSellerId === product.id}
+                                  onChange={() => toggleBestSeller(product)}
+                                  className="accent-red-700"
+                                />
+                                <span>
+                                  {savingBestSellerId === product.id
+                                    ? "Saving..."
+                                    : product.is_featured
+                                      ? "Best Seller (Active)"
+                                      : "Best Seller"}
+                                </span>
+                              </label>
                             </div>
                           </div>
                         </td>
