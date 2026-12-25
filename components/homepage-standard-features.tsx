@@ -500,13 +500,13 @@ export default function HomepageStandardFeatures({
                   </button>
                 )}
 
-                <div className={`relative z-10 w-full flex items-start justify-center ${styles.floatingProduct}`}>
+                <div className={`relative z-10 w-full flex items-start justify-center bg-transparent ${styles.floatingProduct}`}>
                   <Image
                     src={productImage}
                     alt={imageAlt}
                     width={560}
                     height={680}
-                    className="max-h-[540px] w-full object-contain mix-blend-multiply drop-shadow-[0_22px_30px_rgba(20,18,17,0.18)] lg:translate-y-[64px] transition-transform duration-500 hover:scale-103"
+                    className="max-h-[540px] w-full bg-transparent object-contain object-center drop-shadow-[0_22px_30px_rgba(20,18,17,0.18)] lg:translate-y-[64px] transition-transform duration-500 hover:scale-103"
                     priority={false}
                     onError={() => {
                       if (selectedSlideImage) {
@@ -631,13 +631,13 @@ export default function HomepageStandardFeatures({
                 </button>
               )}
 
-              <div className={`relative z-10 w-full aspect-3/4 flex items-end justify-center pb-0 ${styles.floatingProduct}`}>
+              <div className={`relative z-10 w-full aspect-3/4 flex items-end justify-center bg-transparent pb-0 ${styles.floatingProduct}`}>
                 <Image
                   src={productImage}
                   alt={imageAlt}
                   width={520}
                   height={640}
-                  className="max-h-[520px] sm:max-h-[560px] w-full object-contain mix-blend-multiply drop-shadow-[0_18px_24px_rgba(20,18,17,0.16)] translate-y-[18px]"
+                  className="max-h-[520px] sm:max-h-[560px] w-full bg-transparent object-contain object-center drop-shadow-[0_18px_24px_rgba(20,18,17,0.16)] translate-y-[18px]"
                   onError={() => {
                     if (selectedSlideImage) {
                       setFailedImageUrls((prev) => ({ ...prev, [selectedSlideImage]: true }));
