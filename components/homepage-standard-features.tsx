@@ -264,8 +264,8 @@ export default function HomepageStandardFeatures({
       : null;
 
   const productImage =
-    selectedSlideImage ||
     selectedProduct?.image ||
+    selectedSlideImage ||
     customImageUrl ||
     "/images/compact-atta-chakki.jpeg";
 
