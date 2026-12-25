@@ -86,6 +86,7 @@ export async function POST(request: Request) {
         .neq("payment_status", "paid");
 
       await admin.rpc("finalize_coupon_for_order", { p_order_id: orderId });
+      await admin.rpc("redeem_welcome_claim", { p_order_id: orderId });
     }
 
     return NextResponse.json({ verified: true, paymentStatus: "paid" });

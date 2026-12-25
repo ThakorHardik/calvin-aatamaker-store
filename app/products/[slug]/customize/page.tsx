@@ -1209,7 +1209,7 @@ function PersonalizationStudioContent() {
   }
 
   async function executeAddToCartOrBuyNow(isBuyNow = false) {
-    if (!product) return;
+    if (!product || addingToCart || buyingNow) return;
 
     // Check if any visible photo layer is still uploading to cloud storage
     const pendingPhotoUpload = canvasLayers.some(

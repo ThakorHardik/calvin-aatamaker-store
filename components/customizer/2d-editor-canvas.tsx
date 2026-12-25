@@ -424,6 +424,34 @@ export function EditorCanvas({
       updateLayers([...layers, newLayer]);
       setSelectedLayerId(layerId);
       setConflictWarning(null);
+
+      // Upload photo to cloud storage so storagePath is populated
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("kind", "artwork");
+      fetch("/api/customizations/upload", {
+        method: "POST",
+        body: formData,
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || (!data.storagePath && !data.url)) {
+            throw new Error(data.error || "Artwork upload failed.");
+          }
+          const cloudPath = typeof data.storagePath === "string" ? data.storagePath : data.url;
+          const cloudUrl = typeof data.url === "string" ? data.url : localUrl;
+          updateLayers(
+            [...layers, newLayer].map((l) =>
+              l.id === layerId && l.type === "photo"
+                ? { ...l, storagePath: cloudPath, imageUrl: cloudUrl }
+                : l
+            )
+          );
+        })
+        .catch((err) => {
+          console.error("Photo upload failed:", err);
+          setConflictWarning("Artwork upload failed. Please try re-uploading your image.");
+        });
     };
     img.src = localUrl;
   };

@@ -827,8 +827,8 @@ export const ViewportPreview = forwardRef<ViewportPreviewHandle, ViewportPreview
           // Remember user's current camera angle
           const prevPos = camera.position.clone();
 
-          // Frame machine in canonical 3/4 beauty view
-          camera.position.set(1.4, 0.75, 1.6);
+          // Frame machine in canonical straight front-facing view
+          camera.position.set(0, 0.48, 2.05);
           camera.lookAt(targetCenter);
           if (controls) {
             controls.target.copy(targetCenter);

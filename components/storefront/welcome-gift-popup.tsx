@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   Copy,
   Gift,
-  KeyRound,
-  LoaderCircle,
+  Mail,
   Smartphone,
   X,
 } from "lucide-react";
 
 type CampaignConfig = {
   isEnabled: boolean;
+  campaignName?: string;
+  popupHeading?: string;
+  popupDescription?: string;
   popupDelaySeconds: number;
   discountType?: "percentage" | "fixed";
   discountValue?: number;
@@ -39,11 +40,10 @@ const CLAIMED_KEY = "calvin-welcome-gift-claimed";
 export default function WelcomeGiftPopup() {
   const [config, setConfig] = useState<CampaignConfig | null>(null);
   const [open, setOpen] = useState(false);
+  const [customerName, setCustomerName] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
-  const [challengeId, setChallengeId] = useState<string | null>(null);
-  const [otp, setOtp] = useState("");
-  const [cooldown, setCooldown] = useState(0);
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coupon, setCoupon] = useState<IssuedCoupon | null>(null);
@@ -51,39 +51,61 @@ export default function WelcomeGiftPopup() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/welcome-campaign")
-      .then((r) => r.json())
-      .then((data: CampaignConfig) => {
-        if (!active || !data?.isEnabled) return;
-        setConfig(data);
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-        try {
-          const claimed = localStorage.getItem(CLAIMED_KEY);
-          const dismissed = localStorage.getItem(DISMISS_KEY);
-          if (claimed || dismissed) return;
-        } catch {}
+    const loadCampaign = () => {
+      fetch("/api/welcome-campaign", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data: CampaignConfig) => {
+          if (!active) return;
+          if (!data?.isEnabled) {
+            setConfig(null);
+            setOpen(false);
+            return;
+          }
+          setConfig(data);
 
-        const delayMs = Math.min(10, Math.max(5, data.popupDelaySeconds || 7)) * 1000;
-        const timer = setTimeout(() => {
-          if (active) setOpen(true);
-        }, delayMs);
+          try {
+            const claimed = localStorage.getItem(CLAIMED_KEY);
+            const dismissed = localStorage.getItem(DISMISS_KEY);
+            const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+            const isDismissedRecently =
+              Boolean(dismissed) && Date.now() - Number(dismissed) < sevenDaysMs;
+            if (claimed || isDismissedRecently) return;
+          } catch {}
 
-        return () => clearTimeout(timer);
-      })
-      .catch(() => {});
+          const delayMs = Math.min(10, Math.max(5, data.popupDelaySeconds || 5)) * 1000;
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (active) setOpen(true);
+          }, delayMs);
+        })
+        .catch(() => {});
+    };
+
+    loadCampaign();
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        loadCampaign();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
-  if (!config?.isEnabled) return null;
+    if (!coupon) return;
+    const timer = setTimeout(() => {
+      setOpen(false);
+    }, 9000);
+    return () => clearTimeout(timer);
+  }, [coupon]);
 
   function handleDismiss() {
     setOpen(false);
@@ -92,55 +114,42 @@ export default function WelcomeGiftPopup() {
     } catch {}
   }
 
-  async function handleSendOtp(e?: FormEvent) {
-    e?.preventDefault();
-    if (loading || (challengeId && cooldown > 0)) return;
-    setError(null);
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/welcome-campaign/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, countryCode }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not send OTP.");
-        return;
-      }
-      setChallengeId(data.challengeId);
-      setCooldown(60);
-    } catch {
-      setError("Network error while sending OTP.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp(e: FormEvent) {
+  async function handleClaim(e: React.FormEvent) {
     e.preventDefault();
-    if (!challengeId || loading) return;
     setError(null);
-    setLoading(true);
 
+    if (customerName.trim().length < 2) {
+      setError("Please enter your full name.");
+      return;
+    }
+    if (!phone.trim() && !email.trim()) {
+      setError("Please enter your mobile number or email address.");
+      return;
+    }
+
+    setLoading(true);
     try {
-      const res = await fetch("/api/welcome-campaign/verify-otp", {
+      const res = await fetch("/api/welcome-campaign/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challengeId, otp }),
+        body: JSON.stringify({
+          name: customerName.trim(),
+          phone: phone.trim() ? `${countryCode}${phone.trim()}` : undefined,
+          email: email.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Invalid or expired OTP.");
+        setError(data.error || "Could not unlock welcome gift.");
         return;
       }
+
       setCoupon(data.coupon);
       try {
-        localStorage.setItem(CLAIMED_KEY, "1");
+        localStorage.setItem(CLAIMED_KEY, data.coupon.code);
       } catch {}
     } catch {
-      setError("Network error while verifying OTP.");
+      setError("Network error while unlocking your welcome gift.");
     } finally {
       setLoading(false);
     }
@@ -155,54 +164,63 @@ export default function WelcomeGiftPopup() {
     } catch {}
   }
 
+  if (!config?.isEnabled) return null;
+
   const offerLabel =
     config.discountType === "fixed"
-      ? `₹${config.discountValue} OFF`
-      : `${config.discountValue}% OFF`;
+      ? `₹${Number(config.discountValue ?? 0).toLocaleString("en-IN")} OFF`
+      : `${config.discountValue ?? 10}% OFF`;
 
   return (
     <>
-      {/* Fixed Left Floating Gift Icon */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Open Welcome Gift"
-        className="fixed left-4 bottom-6 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-lg transition hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-      >
-        <Gift className="h-5 w-5" />
-      </button>
+      {!open && !coupon && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open Welcome Gift"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#C82026] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-xl transition hover:bg-[#A61A20]"
+        >
+          <Gift className="h-4 w-4" />
+          <span>Get {offerLabel}</span>
+        </button>
+      )}
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="welcome-gift-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
         >
-          <div className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-[var(--paper)] p-6 shadow-2xl">
+          <div className="relative w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
             <button
               type="button"
               onClick={handleDismiss}
               aria-label="Close welcome gift"
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="absolute right-4 top-4 rounded-full p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
             >
               <X className="h-4 w-4" />
             </button>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+            <div className="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#C82026]">
               <Gift className="h-3.5 w-3.5" />
-              <span>CALVIN Welcome Gift</span>
+              <span>Welcome to CALVIN</span>
             </div>
 
             <h2
               id="welcome-gift-title"
               className="mt-3 font-display text-2xl font-bold text-stone-900"
             >
-              Unlock {offerLabel} Your First Order
+              {coupon
+                ? "Your Welcome Gift Is Unlocked!"
+                : config.popupHeading || `Get ${offerLabel} Your First Order`}
             </h2>
-            <p className="mt-1 text-sm text-stone-600">
-              Verify your mobile number via OTP to receive your unique welcome coupon.
-            </p>
+            {!coupon && (
+              <p className="mt-1 text-sm text-stone-600">
+                {config.popupDescription ||
+                  "Sign in with your name and mobile number or email to unlock your exclusive welcome discount."}
+              </p>
+            )}
 
             {error && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
@@ -213,48 +231,66 @@ export default function WelcomeGiftPopup() {
 
             {coupon ? (
               <div className="mt-5 space-y-4">
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>Your unique welcome coupon is ready!</span>
+                <div className="rounded-xl border border-dashed border-[#C82026]/50 bg-red-50/40 p-4 text-center">
+                  <div className="text-xs font-medium text-stone-600">
+                    Your Exclusive Coupon Code
+                  </div>
+                  <div className="mt-2 flex items-center justify-center gap-3">
+                    <span className="font-mono text-2xl font-extrabold tracking-widest text-[#C82026]">
+                      {coupon.code}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#C82026] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#A61A20]"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copied ? "Copied!" : "Copy Code"}</span>
+                    </button>
+                  </div>
+                  <p className="mt-2.5 text-xs text-stone-600">
+                    {coupon.discount_type === "fixed"
+                      ? `₹${coupon.discount_value} OFF`
+                      : `${coupon.discount_value}% OFF`}
+                    {coupon.minimum_order_amount > 0
+                      ? ` · Min order ₹${coupon.minimum_order_amount.toLocaleString("en-IN")}`
+                      : ""}
+                    {coupon.maximum_discount
+                      ? ` · Max discount ₹${coupon.maximum_discount.toLocaleString("en-IN")}`
+                      : ""}
+                    {" · "}
+                    Expires {new Date(coupon.expires_at).toLocaleDateString("en-IN")}
+                  </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-stone-300 bg-white px-4 py-3">
-                  <span className="font-mono text-base font-bold tracking-wider text-stone-900">
-                    {coupon.code}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-800"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? "Copied" : "Copy"}</span>
-                  </button>
-                </div>
-
-                <p className="text-xs text-stone-500 leading-relaxed">
-                  Valid until{" "}
-                  {new Date(coupon.expires_at).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                  {coupon.minimum_order_amount > 0
-                    ? ` · Min order ₹${coupon.minimum_order_amount}`
-                    : ""}
-                  {config.firstOrderOnly ? " · First order only" : ""}.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="w-full rounded-xl bg-stone-900 py-2.5 text-sm font-semibold text-white hover:bg-stone-800"
+                >
+                  Continue Shopping
+                </button>
               </div>
             ) : (
-              <form
-                onSubmit={challengeId ? handleVerifyOtp : handleSendOtp}
-                className="mt-5 space-y-4"
-              >
+              <form onSubmit={handleClaim} className="mt-5 space-y-3">
+                <div>
+                  <input
+                    type="text"
+                    required
+                    disabled={loading}
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your Full Name *"
+                    aria-label="Your Full Name"
+                    className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none focus:border-[#C82026]"
+                  />
+                </div>
+
                 <div className="flex gap-2">
                   <select
                     aria-label="Country code"
                     value={countryCode}
-                    disabled={Boolean(challengeId) || loading}
+                    disabled={loading}
                     onChange={(e) => setCountryCode(e.target.value)}
                     className="rounded-xl border border-stone-300 bg-white px-2.5 py-2.5 text-xs font-medium text-stone-900"
                   >
@@ -268,70 +304,35 @@ export default function WelcomeGiftPopup() {
                     <input
                       type="tel"
                       inputMode="numeric"
-                      required
-                      disabled={Boolean(challengeId) || loading}
+                      disabled={loading}
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="98765 43210"
-                      className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-sm text-stone-900"
+                      placeholder="Mobile Number"
+                      aria-label="Mobile Number"
+                      className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-sm text-stone-900 outline-none focus:border-[#C82026]"
                     />
                   </div>
                 </div>
 
-                {challengeId && (
-                  <div className="space-y-2">
-                    <div className="relative">
-                      <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={8}
-                        required
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                        placeholder="Enter 6-digit OTP"
-                        className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-sm tracking-widest text-stone-900"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChallengeId(null);
-                          setOtp("");
-                          setError(null);
-                        }}
-                        className="text-stone-600 underline"
-                      >
-                        Change number
-                      </button>
-                      <button
-                        type="button"
-                        disabled={cooldown > 0 || loading}
-                        onClick={() => handleSendOtp()}
-                        className="font-semibold text-[var(--accent)] disabled:text-stone-400"
-                      >
-                        {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                  <input
+                    type="email"
+                    disabled={loading}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Or Email Address"
+                    aria-label="Email Address"
+                    className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-sm text-stone-900 outline-none focus:border-[#C82026]"
+                  />
+                </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
+                  className="w-full rounded-xl bg-[#C82026] py-2.5 text-sm font-semibold text-white transition hover:bg-[#A61A20] disabled:opacity-60"
                 >
-                  {loading && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                  <span>
-                    {loading
-                      ? challengeId
-                        ? "Verifying..."
-                        : "Sending OTP..."
-                      : challengeId
-                      ? "Verify & Claim Coupon"
-                      : "Send OTP"}
-                  </span>
+                  {loading ? "Unlocking..." : `Unlock ${offerLabel}`}
                 </button>
               </form>
             )}

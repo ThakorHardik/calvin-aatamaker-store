@@ -762,30 +762,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Execute atomic transactional RPC `create_checkout_order`
-  // All stock checks, decrements, orders, and order_items inserts run inside this single transaction.
-  const rpcPayload = {
-    p_customer_id: customerId,
-    p_customer_name: checkoutData.customerName,
-    p_email: checkoutData.email,
-    p_phone: checkoutData.phone,
-    p_shipping_address_line1: checkoutData.address1,
-    p_shipping_address_line2: checkoutData.address2,
-    p_city: checkoutData.city,
-    p_state: checkoutData.state,
-    p_postal_code: checkoutData.postalCode,
-    p_country: "India",
-    p_customer_notes: orderNotes,
-    p_subtotal: subtotal,
-    p_shipping_amount: shippingAmount,
-    p_tax_amount: taxAmount,
-    p_discount_amount: discountAmount,
-    p_total_amount: totalAmount,
-    p_currency: "INR",
-    p_idempotency_key: checkoutData.idempotencyKey,
-    p_items: processedOrderLines,
-  };
-
   const rawCouponCode =
     typeof (rawBody as { couponCode?: unknown })?.couponCode === "string"
       ? (rawBody as { couponCode?: string }).couponCode!.trim().toUpperCase()
@@ -911,6 +887,145 @@ export async function POST(request: Request) {
         .in("id", designIds);
     } catch (linkErr) {
       console.warn("Could not associate customer_designs with order:", linkErr);
+    }
+  }
+
+  if (rawCouponCode && !atomicRes.is_duplicate) {
+    const cancelUnpaidOrder = async () => {
+      await admin
+        .from("orders")
+        .update({
+          order_status: "cancelled",
+          payment_status: "failed",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", atomicRes.order_id)
+        .neq("payment_status", "paid");
+    };
+
+    const { data: welcomeSettings, error: welcomeSettingsErr } = await admin
+      .from("welcome_campaign_settings")
+      .select("id, coupon_code")
+      .eq("coupon_code", rawCouponCode)
+      .maybeSingle();
+
+    if (welcomeSettingsErr) {
+      await cancelUnpaidOrder();
+      return NextResponse.json(
+        { error: "Unable to verify Welcome Gift campaign configuration." },
+        { status: 500 },
+      );
+    }
+
+    if (welcomeSettings?.coupon_code) {
+      const normalizedEmail = checkoutData.email?.trim().toLowerCase() || "";
+      if (!normalizedPhoneForRpc && !normalizedEmail) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "Phone number or email address is required for this Welcome Gift coupon." },
+          { status: 400 },
+        );
+      }
+
+      const [phoneRes, emailRes] = await Promise.all([
+        normalizedPhoneForRpc
+          ? admin
+              .from("welcome_campaign_claims")
+              .select("id, redeemed_at, expires_at, reserved_order_id")
+              .eq("coupon_code", rawCouponCode)
+              .eq("phone", normalizedPhoneForRpc)
+              .order("claimed_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        normalizedEmail
+          ? admin
+              .from("welcome_campaign_claims")
+              .select("id, redeemed_at, expires_at, reserved_order_id")
+              .eq("coupon_code", rawCouponCode)
+              .eq("email", normalizedEmail)
+              .order("claimed_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      if (phoneRes.error || emailRes.error) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "Unable to verify Welcome Gift claim." },
+          { status: 500 },
+        );
+      }
+
+      const phoneClaim = phoneRes.data;
+      const emailClaim = emailRes.data;
+
+      if (phoneClaim && emailClaim && phoneClaim.id !== emailClaim.id) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "Phone number and email address belong to different Welcome Gift claims." },
+          { status: 400 },
+        );
+      }
+
+      const claim = phoneClaim || emailClaim;
+      if (!claim) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "No valid Welcome Gift claim found for your contact details." },
+          { status: 400 },
+        );
+      }
+
+      if (claim.redeemed_at) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "This Welcome Gift coupon has already been redeemed." },
+          { status: 400 },
+        );
+      }
+
+      if (new Date(claim.expires_at).getTime() <= Date.now()) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "This Welcome Gift coupon has expired." },
+          { status: 400 },
+        );
+      }
+
+      if (claim.reserved_order_id && claim.reserved_order_id !== atomicRes.order_id) {
+        const { data: reservedOrder } = await admin
+          .from("orders")
+          .select("id, order_status")
+          .eq("id", claim.reserved_order_id)
+          .maybeSingle();
+
+        if (reservedOrder?.order_status === "cancelled") {
+          await admin.rpc("release_welcome_claim", {
+            p_order_id: claim.reserved_order_id,
+          });
+        } else {
+          await cancelUnpaidOrder();
+          return NextResponse.json(
+            { error: "This Welcome Gift coupon is already reserved for another order." },
+            { status: 409 },
+          );
+        }
+      }
+
+      const { data: reserved, error: reserveErr } = await admin.rpc("reserve_welcome_claim", {
+        p_claim_id: claim.id,
+        p_order_id: atomicRes.order_id,
+      });
+
+      if (reserveErr || !reserved) {
+        await cancelUnpaidOrder();
+        return NextResponse.json(
+          { error: "Could not reserve Welcome Gift coupon for this order." },
+          { status: reserveErr ? 500 : 409 },
+        );
+      }
     }
   }
 

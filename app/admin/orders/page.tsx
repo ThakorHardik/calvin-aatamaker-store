@@ -23,6 +23,7 @@ import {
   type CanonicalOrderStatus,
 } from "@/lib/orders/lifecycle";
 import { AdminHeader } from "@/components/admin/admin-header";
+import { readDevTestOrders } from "@/lib/dev-test-orders";
 
 type OrderLine = {
   id: string;
@@ -97,6 +98,11 @@ function paymentStatusStyle(status: string) {
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(20);
+  const [dateRange, setDateRange] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<string>("newest");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,7 +127,19 @@ export default function AdminOrdersPage() {
         headers.Authorization = `Bearer ${session.access_token}`;
       }
 
-      const res = await fetch("/api/admin/orders", {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        status: statusFilter,
+        paymentStatus: paymentFilter,
+        dateRange,
+        sort: sortBy,
+      });
+      if (search.trim()) {
+        params.set("search", search.trim());
+      }
+
+      const res = await fetch(`/api/admin/orders?${params.toString()}`, {
         headers,
         cache: "no-store",
       });
@@ -131,13 +149,33 @@ export default function AdminOrdersPage() {
         throw new Error(json?.error || "Failed to load orders.");
       }
 
-      setOrders(Array.isArray(json.orders) ? json.orders : []);
+      const dbOrders = Array.isArray(json.orders) ? json.orders : [];
+      const devOrders =
+        process.env.NODE_ENV !== "production"
+          ? readDevTestOrders().filter((o) => {
+              if (statusFilter !== "all" && o.order_status !== statusFilter) return false;
+              if (paymentFilter !== "all" && o.payment_status !== paymentFilter) return false;
+              if (search.trim()) {
+                const q = search.trim().toLowerCase();
+                const hay = `${o.order_number} ${o.customer_name} ${o.email} ${o.phone}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            })
+          : [];
+
+      const merged = page === 1 ? [...(devOrders as unknown as Order[]), ...dbOrders] : dbOrders;
+      setOrders(merged);
+      setTotalCount(
+        (typeof json.totalCount === "number" ? json.totalCount : dbOrders.length) +
+          devOrders.length
+      );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Unable to load orders.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, search, statusFilter, paymentFilter, dateRange, sortBy]);
 
   useEffect(() => {
     void loadOrders();
@@ -498,6 +536,70 @@ export default function AdminOrdersPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Pagination */}
+        {!loading && totalCount > 0 && (
+          <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-stone-600">
+            <div>
+              Showing{" "}
+              <strong className="text-stone-900">
+                {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)}
+              </strong>{" "}
+              of <strong className="text-stone-900">{totalCount}</strong> orders
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Sort orders"
+                className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 outline-none focus:border-[#C82026]"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="highest">Highest value</option>
+                <option value="lowest">Lowest value</option>
+              </select>
+
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                aria-label="Orders per page"
+                className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-800 outline-none focus:border-[#C82026]"
+              >
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="px-2 font-mono text-stone-800">
+                {page} / {Math.max(1, Math.ceil(totalCount / pageSize))}
+              </span>
+              <button
+                type="button"
+                disabled={page >= Math.ceil(totalCount / pageSize)}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>

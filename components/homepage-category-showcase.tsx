@@ -83,13 +83,13 @@ export default function HomepageCategoryShowcase({
                 className="group min-w-0 flex h-full flex-col overflow-hidden rounded-xl border border-[#EAE3D8] bg-white shadow-xs transition-all duration-300 hover:border-[#B18D60]/70 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C82026]"
               >
                 {/* Category Artwork */}
-                <div className="aspect-[4/3] w-full flex items-center justify-center bg-[#FAF8F4]/70 overflow-hidden border-b border-[#EAE3D8]/70">
+                <div className="relative flex h-44 min-[360px]:h-48 sm:h-64 md:h-72 w-full items-center justify-center bg-[#FAF8F4] p-3 sm:p-5 overflow-hidden border-b border-[#EAE3D8]/70">
                   {category.image_url ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={category.image_url}
                       alt={category.name}
-                      className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+                      className="h-full w-full max-h-full max-w-full object-contain object-center transition-transform duration-300 ease-out"
                       loading="lazy"
                     />
                   ) : (

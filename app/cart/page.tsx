@@ -403,26 +403,28 @@ export default function CartPage() {
       <StorefrontHeader />
 
       <div className="mx-auto max-w-7xl px-5 py-9 sm:py-12">
-        <Link
-          href="/products"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-stone-500 hover:text-red-700"
-        >
-          <ArrowLeft size={16} />
-          Continue shopping
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-5">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#C82026]">
+              CALVIN AATAMAKER
+            </p>
+            <div className="mt-1 flex items-center gap-3">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+                Shopping Cart
+              </h1>
+              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                {items.reduce((sum, i) => sum + i.quantity, 0)} {items.reduce((sum, i) => sum + i.quantity, 0) === 1 ? "item" : "items"}
+              </span>
+            </div>
+          </div>
 
-        <div className="mt-6">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-red-700">
-            Your selection
-          </p>
-
-          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-            Shopping cart
-          </h1>
-
-          <p className="mt-2 text-sm text-stone-500">
-            Review your machines and options before proceeding to checkout.
-          </p>
+          <Link
+            href="/products"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C82026] hover:underline"
+          >
+            <ArrowLeft size={14} />
+            <span>Continue shopping</span>
+          </Link>
         </div>
 
         {notice && (
@@ -628,13 +630,9 @@ export default function CartPage() {
                           </div>
                         )}
 
-                      {item.unavailable ? (
+                      {item.unavailable && (
                         <p className="mt-3 text-sm font-semibold text-red-700">
                           {item.unavailableReason}
-                        </p>
-                      ) : (
-                        <p className="mt-3 text-sm font-semibold text-emerald-700">
-                          In stock ({item.availableStock ?? 0} available)
                         </p>
                       )}
 
@@ -714,11 +712,11 @@ export default function CartPage() {
               </div>
             </section>
 
-            <aside className="space-y-4 lg:sticky lg:top-6">
-              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
-                <h2 className="text-lg font-bold">Order summary</h2>
+            <aside className="space-y-4 lg:sticky lg:top-24">
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 shadow-2xs">
+                <h2 className="text-base font-bold text-stone-900">Order Summary</h2>
 
-                <div className="mt-5 space-y-3 text-sm">
+                <div className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-4 text-stone-600">
                     <span>Subtotal</span>
                     <span className="font-semibold text-stone-900">
@@ -737,10 +735,10 @@ export default function CartPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-stone-200 pt-5">
-                  <span className="font-bold">Total Amount</span>
+                <div className="mt-5 flex items-center justify-between border-t border-stone-200 pt-4">
+                  <span className="text-sm font-bold text-stone-900">Total Amount</span>
 
-                  <span className="text-xl font-bold text-red-700">
+                  <span className="text-xl font-bold font-mono text-[#C82026]">
                     {formatINR(subtotal)}
                   </span>
                 </div>
@@ -766,10 +764,10 @@ export default function CartPage() {
                     items.length === 0
                   }
                   onClick={() => window.location.assign("/checkout")}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-5 py-4 text-sm font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#C82026] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#A61A20] disabled:cursor-not-allowed disabled:bg-stone-300"
                 >
-                  Proceed to checkout
-                  <ArrowRight size={17} />
+                  <span>Proceed to Checkout</span>
+                  <ArrowRight size={16} />
                 </button>
 
                 <p className="mt-3 text-center text-xs leading-5 text-stone-500">

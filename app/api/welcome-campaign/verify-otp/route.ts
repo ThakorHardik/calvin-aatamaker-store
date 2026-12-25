@@ -107,7 +107,23 @@ export async function POST(request: Request) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const code = generateUniqueCouponCode();
+    const { data: campaignRow } = await admin
+      .from("welcome_campaign_settings")
+      .select("coupon_code")
+      .eq("campaign_key", "welcome_gift")
+      .maybeSingle();
+
+    const code =
+      typeof campaignRow?.coupon_code === "string" && campaignRow.coupon_code.trim().length > 0
+        ? campaignRow.coupon_code.trim().toUpperCase()
+        : null;
+
+    if (!code) {
+      return NextResponse.json(
+        { error: "Welcome Gift coupon code is not configured by admin." },
+        { status: 400 },
+      );
+    }
     const { data: issueRes, error: issueErr } = await admin.rpc(
       "issue_welcome_coupon_from_challenge",
       {

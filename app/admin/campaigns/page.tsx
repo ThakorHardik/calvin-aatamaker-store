@@ -4,13 +4,17 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Gift,
   LoaderCircle,
   Search,
-  ShieldAlert,
 } from "lucide-react";
 
 type CampaignSettings = {
+  campaign_name?: string;
+  coupon_code?: string | null;
+  popup_heading?: string;
+  popup_description?: string;
   is_enabled: boolean;
   popup_delay_seconds: number;
   discount_type: "percentage" | "fixed";
@@ -41,16 +45,20 @@ type IssuedCouponRow = {
 export default function AdminCampaignsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [smsProvider, setSmsProvider] = useState<string>("none");
-  const [publicFlagEnabled, setPublicFlagEnabled] = useState(false);
+  const [publishedSuccess, setPublishedSuccess] = useState(false);
   const [settings, setSettings] = useState<CampaignSettings>({
+    campaign_name: "Welcome Gift",
+    coupon_code: "",
+    popup_heading: "Your First Order Deserves a Little Something Extra.",
+    popup_description:
+      "Sign in with your name and mobile number to unlock your exclusive welcome discount.",
     is_enabled: false,
-    popup_delay_seconds: 7,
+    popup_delay_seconds: 5,
     discount_type: "percentage",
     discount_value: 10,
     minimum_order_amount: 0,
     maximum_discount: null,
-    coupon_expiry_days: 14,
+    coupon_expiry_days: 7,
     first_order_only: true,
     usage_limit: 1,
     starts_at: null,
@@ -73,8 +81,6 @@ export default function AdminCampaignsPage() {
         setError(data.error || "Failed to load campaign settings.");
         return;
       }
-      setSmsProvider(data.smsProvider || "none");
-      setPublicFlagEnabled(Boolean(data.publicFlagEnabled));
       if (data.settings) setSettings(data.settings);
       setCoupons(data.coupons || []);
     } catch {
@@ -88,28 +94,71 @@ export default function AdminCampaignsPage() {
     loadData();
   }, [loadData]);
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  async function saveWithStatus(nextEnabled: boolean) {
     setError(null);
     setSuccess(null);
+    setPublishedSuccess(false);
+
+    const trimmedCode = (settings.coupon_code ?? "").trim().toUpperCase();
+    if (nextEnabled) {
+      if (!trimmedCode || trimmedCode.length < 3) {
+        setError("Please enter a valid Coupon Code (at least 3 characters) before publishing.");
+        return;
+      }
+      if (!settings.discount_value || settings.discount_value <= 0) {
+        setError("Discount value must be greater than 0 before publishing.");
+        return;
+      }
+    }
+
+    setSaving(true);
     try {
+      const payload = {
+        ...settings,
+        coupon_code: trimmedCode || null,
+        is_enabled: nextEnabled,
+      };
       const res = await fetch("/api/admin/welcome-campaign", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_settings", settings }),
+        body: JSON.stringify({ action: "update_settings", settings: payload }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Failed to save settings.");
         return;
       }
-      setSuccess("Welcome campaign settings saved.");
+      setSettings(data.settings || payload);
+      if (nextEnabled) {
+        if (data.settings?.is_enabled !== true) {
+          setError("Campaign was saved, but database did not confirm is_enabled = true.");
+          return;
+        }
+        const pubRes = await fetch("/api/welcome-campaign", { cache: "no-store" });
+        const pubData = await pubRes.json().catch(() => ({}));
+        if (!pubRes.ok || pubData?.isEnabled !== true) {
+          setError("Campaign saved, but public API did not confirm isEnabled = true.");
+          return;
+        }
+        setPublishedSuccess(true);
+        setSuccess("Welcome Gift Published Successfully! Your campaign is now live.");
+      } else {
+        setSuccess(
+          settings.is_enabled
+            ? "Welcome Gift campaign paused. It is no longer visible on the storefront."
+            : "Welcome Gift saved as draft.",
+        );
+      }
     } catch {
       setError("Network error saving settings.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    await saveWithStatus(true);
   }
 
   async function handleDeactivate(couponId: string) {
@@ -133,28 +182,27 @@ export default function AdminCampaignsPage() {
           Welcome Gift & Coupon Campaign
         </h1>
         <p className="mt-1 text-sm text-stone-600">
-          Configure the delayed welcome popup, OTP-verified coupon rules, and view issued rewards.
+          Configure the delayed welcome popup, coupon rules, and view issued rewards.
         </p>
       </div>
 
-      {(smsProvider === "none" || !publicFlagEnabled) && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
-          <div className="space-y-1">
-            <p className="font-semibold">Public Campaign Safeguard Active</p>
-            <p className="text-xs">
-              SMS Provider: <strong>{smsProvider}</strong> · Public Flag (
-              <code>NEXT_PUBLIC_WELCOME_CAMPAIGN_ENABLED</code>):{" "}
-              <strong>{publicFlagEnabled ? "true" : "false"}</strong>. The storefront popup remains hidden until an SMS provider is configured and Phase 3 checkout redemption is enabled.
-            </p>
-          </div>
-        </div>
-      )}
-
       {success && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          <span>{success}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{success}</span>
+          </div>
+          {publishedSuccess && (
+            <a
+              href="https://www.calvinhome.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              <span>View Live Store</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
         </div>
       )}
 
@@ -176,20 +224,51 @@ export default function AdminCampaignsPage() {
               Campaign Rules
             </h2>
           </div>
-          <label className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-            <input
-              type="checkbox"
-              checked={settings.is_enabled}
-              onChange={(e) =>
-                setSettings({ ...settings, is_enabled: e.target.checked })
-              }
-              className="h-4 w-4 rounded border-stone-300"
-            />
-            <span>Enable Campaign</span>
-          </label>
+          <span
+            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+              settings.is_enabled
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-stone-100 text-stone-700"
+            }`}
+          >
+            {settings.is_enabled ? "Published (Live)" : "Draft (Paused)"}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs font-semibold uppercase text-stone-600">
+              Campaign Name
+            </label>
+            <input
+              type="text"
+              value={settings.campaign_name ?? "Welcome Gift"}
+              onChange={(e) =>
+                setSettings({ ...settings, campaign_name: e.target.value })
+              }
+              placeholder="Welcome Gift"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase text-stone-600">
+              Coupon Code (Mandatory)
+            </label>
+            <input
+              type="text"
+              value={settings.coupon_code ?? ""}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  coupon_code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""),
+                })
+              }
+              placeholder="WELCOME10"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono uppercase"
+            />
+          </div>
+
           <div>
             <label className="block text-xs font-semibold uppercase text-stone-600">
               Popup Delay (5–10s)
@@ -308,14 +387,26 @@ export default function AdminCampaignsPage() {
           <span>First-order customers only</span>
         </label>
 
-        <button
-          type="submit"
-          disabled={saving || loading}
-          className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
-        >
-          {saving && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-          <span>{saving ? "Saving..." : "Save Campaign Settings"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={() => saveWithStatus(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+          >
+            {saving && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+            <span>{saving ? "Publishing..." : "Save & Publish"}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={() => saveWithStatus(false)}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+          >
+            <span>{settings.is_enabled ? "Pause Campaign" : "Save as Draft"}</span>
+          </button>
+        </div>
       </form>
 
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">

@@ -33,6 +33,8 @@ import {
 import type { PackageGenerationResult, PackageGenerationProgress } from "@/lib/3d/engineering-package";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase/client";
+import { readDevTestOrders } from "@/lib/dev-test-orders";
+import { downloadOrderPdf } from "@/lib/pdf/order-pdf";
 import { resolveCustomizationAssetUrl } from "@/lib/3d/storage-assets";
 import { isDevelopmentTestOrder } from "@/lib/orders/test-order";
 import type { CanvasLayer } from "@/types/3d-model";
@@ -444,7 +446,7 @@ export default function AdminOrderDetailPage({
             surfaceWidthMm: dims.width,
             surfaceHeightMm: dims.height,
             includeBranding: true,
-            watermark: `CALVIN AATAMAKER • PROTOTYPE SPECIFICATION (${dims.width} × ${dims.height} mm)`,
+            watermark: `CALVIN AATAMAKER â€¢ PROTOTYPE SPECIFICATION (${dims.width} Ã— ${dims.height} mm)`,
           }
         );
 
@@ -805,6 +807,51 @@ export default function AdminOrderDetailPage({
         return;
       }
 
+      if (
+        process.env.NODE_ENV !== "production" &&
+        typeof orderId === "string" &&
+        orderId.startsWith("test-local-")
+      ) {
+        const localOrder = readDevTestOrders().find(
+          (o) => o.id === orderId || o.order_number === orderId
+        );
+        if (!localOrder) {
+          setError("Local test order not found.");
+          return;
+        }
+        const normalizedOrder: Order = {
+          id: localOrder.id,
+          order_number: localOrder.order_number,
+          customer_id: null,
+          customer_name: localOrder.customer_name,
+          email: localOrder.email,
+          phone: localOrder.phone,
+          shipping_address_line1: "Local Development Test Address",
+          shipping_address_line2: null,
+          city: localOrder.city,
+          state: localOrder.state,
+          postal_code: "000000",
+          country: "India",
+          subtotal: localOrder.total_amount,
+          shipping_amount: 0,
+          tax_amount: 0,
+          discount_amount: 0,
+          total_amount: localOrder.total_amount,
+          currency: localOrder.currency || "INR",
+          order_status: localOrder.order_status as OrderStatus,
+          payment_status: localOrder.payment_status,
+          payment_provider: localOrder.payment_provider,
+          payment_reference: null,
+          customer_notes: "LOCAL TEST ORDER â€” Payment Skipped (Development Only)",
+          created_at: localOrder.created_at,
+          updated_at: localOrder.created_at,
+          order_items: localOrder.order_items,
+        };
+        setOrder(normalizedOrder);
+        setSelectedStatus(normalizedOrder.order_status);
+        return;
+      }
+
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
       if (isSimulatedTest) {
@@ -971,7 +1018,7 @@ export default function AdminOrderDetailPage({
                     TEST ORDER
                   </span>
                 )}
-                <span className="text-stone-300">•</span>
+                <span className="text-stone-300">â€¢</span>
                 <span className="text-xs text-stone-500">Placed {formatDate(order.created_at)}</span>
               </div>
               <h1 className="font-display text-2xl font-bold tracking-tight text-stone-900">
@@ -1002,53 +1049,23 @@ export default function AdminOrderDetailPage({
             <span className="rounded-full bg-stone-200/80 px-3 py-1 text-xs font-bold text-stone-700">
               Payment: {order.payment_status?.toUpperCase() ?? "PENDING"}
             </span>
+
+            {isTestOrder && (
+              <span className="rounded-full bg-stone-100 border border-stone-300 px-3 py-1 text-xs font-bold text-stone-700">
+                LOCAL TEST ORDER
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => downloadOrderPdf(order)}
+              className="print:hidden inline-flex items-center gap-1.5 rounded-xl bg-[#C82026] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#A61A20] transition-colors"
+            >
+              <Download size={13} />
+              <span>Download Order PDF</span>
+            </button>
           </div>
         </div>
-
-        {/* Development Test Order Warning Banner */}
-        {isTestOrder && (
-          <div className="mb-6 rounded-2xl border-2 border-red-500 bg-red-50 p-5 shadow-sm">
-            <div className="flex items-start gap-3">
-              <ShieldAlert className="mt-0.5 h-6 w-6 flex-shrink-0 text-red-700" />
-              <div>
-                <h3 className="font-display text-base font-bold text-red-950">
-                  ⚠️ DEVELOPMENT TEST ORDER — DO NOT FULFIL / SHIP
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-red-800">
-                  This order was created exclusively during automated engineering verification in the shared development database.
-                  It represents non-commercial test data and must <strong>never</strong> be fulfilled, manufactured, or dispatched to any recipient.
-                </p>
-                <p className="mt-2 text-xs font-semibold text-red-900">
-                  <strong>Fulfillment Locked:</strong> The server-side API strictly blocks advancing this order to &ldquo;Confirmed&rdquo;, &ldquo;Processing&rdquo;, &ldquo;Shipped&rdquo;, or &ldquo;Delivered&rdquo;. It may only remain pending or be marked cancelled.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Prototype Safety Warning Banner */}
-        {hasPrototypeDemo && (
-          <div className="mb-6 rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 shadow-sm">
-            <div className="flex items-start gap-3">
-              <ShieldAlert className="mt-0.5 h-6 w-6 flex-shrink-0 text-amber-700" />
-              <div>
-                <h3 className="font-display text-base font-bold text-amber-950">
-                  ⚠️ Prototype Demonstration Order (CALVIN-COMPACT-01)
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                  This order contains bespoke personalizations built on the prototype 3D machine model.
-                  Printable surface dimensions are based on demonstration coordinates (380 × 620 mm) and have
-                  not yet undergone factory caliper verification.
-                </p>
-                <p className="mt-2 text-xs font-semibold text-amber-900">
-                  <strong>Strict Safety Control:</strong> The system enforces a server-side lock preventing this
-                  order from being advanced to &ldquo;Processing&rdquo;, &ldquo;Shipped&rdquo;, or &ldquo;Delivered&rdquo;
-                  until factory verification is completed.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Main Column: Details, Products, Customizations (2 Cols) */}
@@ -1122,7 +1139,7 @@ export default function AdminOrderDetailPage({
 
                             <p className="mt-0.5 text-xs text-stone-500">
                               SKU: {item.sku || "N/A"}{" "}
-                              {item.variant_name && `• Option: ${item.variant_name}`}
+                              {item.variant_name && `â€¢ Option: ${item.variant_name}`}
                             </p>
 
                             {Boolean(inscriptionText) && (
@@ -1135,7 +1152,7 @@ export default function AdminOrderDetailPage({
                             )}
 
                             <p className="mt-1 text-xs text-stone-700">
-                              Quantity: <span className="font-bold">{item.quantity}</span> ×{" "}
+                              Quantity: <span className="font-bold">{item.quantity}</span> Ã—{" "}
                               {formatINR(Number(item.unit_price))}
                             </p>
                           </div>
@@ -1156,17 +1173,17 @@ export default function AdminOrderDetailPage({
             {/* Section D: Customized Design Inspection */}
             {isCustomized && (
               <div className="space-y-6">
-                <div className="rounded-2xl border-2 border-amber-300 bg-white p-6 shadow-sm">
-                  <div className="flex items-center gap-2.5 border-b border-amber-100 pb-4">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-white">
+                <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-center gap-2.5 border-b border-stone-100 pb-4">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-[#C82026]">
                       <Sparkles className="h-5 w-5" />
                     </div>
                     <div>
                       <h2 className="font-display text-sm font-bold text-stone-900">
-                        Section D — Bespoke Design Inspection &amp; Factory Specifications
+                        Product Customization
                       </h2>
                       <p className="text-xs text-stone-500">
-                        Immutable customer configuration snapshot for review &amp; factory preparation
+                        Review the customer&apos;s selected design and customized product.
                       </p>
                     </div>
                   </div>
@@ -1473,7 +1490,7 @@ export default function AdminOrderDetailPage({
                                     </div>
                                   ) : (
                                     <div className="p-4 text-center">
-                                      <p className="text-xs text-stone-500">Historical order — flat artwork was not captured when this order was placed.</p>
+                                      <p className="text-xs text-stone-500">Historical order â€” flat artwork was not captured when this order was placed.</p>
                                       <button
                                         type="button"
                                         onClick={() => deriveFlatArtworkForItem(item)}
@@ -1510,7 +1527,7 @@ export default function AdminOrderDetailPage({
                                 {!flatPath && (
                                   <div className="mt-2 text-left bg-amber-50/70 border border-amber-200/60 rounded-lg p-2.5">
                                     <p className="text-[10px] text-amber-900 font-medium leading-relaxed">
-                                      <strong>Notice:</strong> Historical order — flat artwork was not captured when this order was placed. Rendered on-demand from the immutable order snapshot layers.
+                                      <strong>Notice:</strong> Historical order â€” flat artwork was not captured when this order was placed. Rendered on-demand from the immutable order snapshot layers.
                                     </p>
                                     {derivedArtworkMap[item.id] && (
                                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1544,405 +1561,11 @@ export default function AdminOrderDetailPage({
                                 )}
 
                                 <p className="mt-2 text-[11px] text-stone-500">
-                                  Printable area: {dims.width} × {dims.height} mm (Bleed: 15 mm)
+                                  Printable area: {dims.width} Ã— {dims.height} mm (Bleed: 15 mm)
                                 </p>
                               </div>
                             );
                           })()}
-                        </div>
-
-                        {/* High-Resolution 300 DPI Engineering Proof & Pre-Flight Resolution */}
-                        <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs space-y-4">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-3">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="inline-block rounded bg-amber-500/20 text-amber-900 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                                  Phase 2.4.1 Engineering Proofing
-                                </span>
-                                <span className="text-[11px] font-mono text-stone-500">
-                                  Target: 300 DPI ({Math.round((dims.width / 25.4) * 300)} × {Math.round((dims.height / 25.4) * 300)} px)
-                                </span>
-                              </div>
-                              <h4 className="mt-1 font-display text-sm font-bold text-stone-900">
-                                High-Resolution Proofing Engine &amp; Pre-Flight Quality Check
-                              </h4>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              {preflightReports[item.id] && (
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                    preflightReports[item.id].overallRating === "optimal"
-                                      ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                      : preflightReports[item.id].overallRating === "acceptable"
-                                      ? "bg-blue-100 text-blue-800 border border-blue-300"
-                                      : "bg-red-100 text-red-800 border border-red-300"
-                                  }`}
-                                >
-                                  {preflightReports[item.id].overallRating === "optimal"
-                                    ? "300+ DPI Optimal"
-                                    : preflightReports[item.id].overallRating === "acceptable"
-                                    ? "150–299 DPI Acceptable"
-                                    : "Low Resolution (<150 DPI)"}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Pre-Flight Inspection Details */}
-                          {preflightReports[item.id] && preflightReports[item.id].photoInspections.length > 0 && (
-                            <div className="space-y-2">
-                              <span className="text-[10px] uppercase font-bold text-stone-400">
-                                Source Image Pre-Flight Effective DPI Breakdown
-                              </span>
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                {preflightReports[item.id].photoInspections.map((insp, pIdx) => (
-                                  <div
-                                    key={insp.layerId || pIdx}
-                                    className={`rounded-lg border p-3 text-xs ${
-                                      insp.rating === "optimal"
-                                        ? "bg-emerald-50/40 border-emerald-200"
-                                        : insp.rating === "acceptable"
-                                        ? "bg-stone-50 border-stone-200"
-                                        : "bg-red-50/50 border-red-200"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between font-bold text-stone-900">
-                                      <span className="truncate">{insp.layerName}</span>
-                                      <span
-                                        className={`font-mono text-[11px] ${
-                                          insp.rating === "optimal"
-                                            ? "text-emerald-700"
-                                            : insp.rating === "acceptable"
-                                            ? "text-blue-700"
-                                            : "text-red-700 font-extrabold"
-                                        }`}
-                                      >
-                                        {insp.effectiveDpi.minimum} DPI
-                                      </span>
-                                    </div>
-                                    <p className="mt-1 font-mono text-[11px] text-stone-600">
-                                      Source: {insp.sourceDimensionsPx.width} × {insp.sourceDimensionsPx.height} px
-                                      {insp.isCropped && ` • Cropped to ${insp.utilizedPixels.width} × ${insp.utilizedPixels.height} px`}
-                                    </p>
-                                    <p className="font-mono text-[11px] text-stone-500">
-                                      Physical: {insp.displayedPhysicalMm.width} × {insp.displayedPhysicalMm.height} mm ({insp.displayedPhysicalInches.width}″ × {insp.displayedPhysicalInches.height}″)
-                                    </p>
-                                    {insp.warning && (
-                                      <p className="mt-1 text-[10px] text-amber-800 bg-amber-100/70 p-1.5 rounded border border-amber-200">
-                                        ⚠️ {insp.warning}
-                                      </p>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* 300 DPI Engineering Proof Generation Control */}
-                          <div className="rounded-lg bg-stone-50 border border-stone-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-xs text-stone-900">
-                                  300 DPI Engineering Proof (4,488 × 7,323 px)
-                                </span>
-                                <span className="text-[10px] font-mono text-stone-500">
-                                  ~32.87 Megapixels
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-stone-500 mt-0.5">
-                                Scaled proportionally to physical specifications with high-DPI typography &amp; official logo plate
-                              </p>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {proofArtworkMap[item.id] ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveLightboxArtwork({
-                                        imageUrl: proofArtworkMap[item.id],
-                                        title: `${item.product_name} (300 DPI Proof)`,
-                                        itemId: item.id,
-                                        isDerived: true,
-                                        surfaceDimensions: dims,
-                                        resolutionLabel: `4,488 × 7,323 px • 300 DPI Engineering Proof (~32.87 MP)`,
-                                        isProof: true,
-                                      });
-                                      setLightboxZoom(0.5);
-                                    }}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 shadow-xs transition"
-                                  >
-                                    <Maximize2 className="h-3.5 w-3.5" />
-                                    <span>Inspect 300 DPI Proof</span>
-                                  </button>
-                                  <a
-                                    href={proofArtworkMap[item.id]}
-                                    download={`proof_300dpi_${order.order_number}_item_${item.id.slice(0, 8)}.png`}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 shadow-xs transition"
-                                  >
-                                    <Download className="h-3.5 w-3.5 text-amber-700" />
-                                    <span>Download 300 DPI PNG</span>
-                                  </a>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isGeneratingProof[item.id]}
-                                  onClick={() => handleGenerateEngineeringProof(item)}
-                                  className="inline-flex items-center gap-2 rounded-lg bg-stone-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-stone-800 shadow-xs transition disabled:opacity-50"
-                                >
-                                  {isGeneratingProof[item.id] ? (
-                                    <>
-                                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber-400" />
-                                      <span>Rendering 300 DPI (~32.87 MP)...</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                                      <span>Generate 300 DPI Proof (4,488 × 7,323 px)</span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {proofError[item.id] && (
-                            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg border border-red-200">
-                              ⚠️ {proofError[item.id]}
-                            </p>
-                          )}
-
-                          {/* 300 DPI Transparent Artwork Proof Generation Control (Phase 2.4.2) */}
-                          <div className="rounded-lg bg-stone-50 border border-emerald-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-xs text-stone-900 flex items-center gap-1.5">
-                                  <Layers className="h-3.5 w-3.5 text-emerald-600" />
-                                  Transparent Artwork Proof ({dims.width && dims.height ? Math.round((dims.width / 25.4) * 300) : 4488} × {dims.width && dims.height ? Math.round((dims.height / 25.4) * 300) : 7323} px)
-                                </span>
-                                <span className="rounded bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800">
-                                  Alpha Channel PNG
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-stone-500 mt-0.5">
-                                Pure customer artwork: photo crops, inscriptions &amp; logo with transparent background (finish, bevels &amp; guides omitted)
-                              </p>
-                              <div className="mt-1 flex flex-wrap gap-2 text-[10px] font-mono text-stone-600">
-                                <span>Layers: {originalAssets.length} Photo(s), {distinctTextItems.length} Text</span>
-                                <span>•</span>
-                                <span>Cabinet Finish: Omitted</span>
-                                <span>•</span>
-                                <span>Logo: Mark Included (No Plate)</span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {transparentProofMap[item.id] ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveLightboxArtwork({
-                                        imageUrl: transparentProofMap[item.id],
-                                        title: `${item.product_name} (Transparent Artwork Proof)`,
-                                        itemId: item.id,
-                                        isDerived: true,
-                                        surfaceDimensions: dims,
-                                        resolutionLabel: `${dims.width && dims.height ? Math.round((dims.width / 25.4) * 300) : 4488} × ${dims.width && dims.height ? Math.round((dims.height / 25.4) * 300) : 7323} px • 300 DPI Transparent Artwork Proof`,
-                                        isProof: true,
-                                        isTransparent: true,
-                                      });
-                                      setLightboxZoom(0.5);
-                                    }}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-600 shadow-xs transition"
-                                  >
-                                    <Maximize2 className="h-3.5 w-3.5" />
-                                    <span>Inspect Transparent Proof</span>
-                                  </button>
-                                  <a
-                                    href={transparentProofMap[item.id]}
-                                    download={`transparent_artwork_300dpi_${order.order_number}_item_${item.id.slice(0, 8)}.png`}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 shadow-xs transition"
-                                  >
-                                    <Download className="h-3.5 w-3.5 text-emerald-700" />
-                                    <span>Download Transparent PNG</span>
-                                  </a>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isGeneratingTransparentProof[item.id]}
-                                  onClick={() => handleGenerateTransparentProof(item)}
-                                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-xs transition disabled:opacity-50"
-                                >
-                                  {isGeneratingTransparentProof[item.id] ? (
-                                    <>
-                                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-300" />
-                                      <span>Rendering Transparent 300 DPI...</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Layers className="h-3.5 w-3.5 text-emerald-300" />
-                                      <span>Generate Transparent Proof</span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {transparentProofError[item.id] && (
-                            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg border border-red-200">
-                              ⚠️ {transparentProofError[item.id]}
-                            </p>
-                          )}
-
-                          {/* Phase 2.4.3: Order Engineering Review Package */}
-                          <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50/70 to-indigo-50/50 p-4 space-y-3.5 shadow-xs">
-                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-xs text-blue-950 flex items-center gap-1.5">
-                                    <FolderArchive className="h-4 w-4 text-blue-700" />
-                                    Order Engineering Review Package (ZIP)
-                                  </span>
-                                  <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                                    NOT APPROVED FOR MANUFACTURING
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-blue-900/80 mt-1 leading-relaxed">
-                                  Pre-production proofing archive combining 300 DPI transparent artwork, composite finish proof, original customer photographs, immutable design manifest, and pre-flight resolution audit.
-                                </p>
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={isGeneratingPackage[item.id]}
-                                onClick={() => handleDownloadEngineeringPackage(item)}
-                                className="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 shadow-xs transition disabled:opacity-50 shrink-0"
-                              >
-                                {isGeneratingPackage[item.id] ? (
-                                  <>
-                                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-300" />
-                                    <span>Assembling Package...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Download className="h-3.5 w-3.5 text-blue-300" />
-                                    <span>Download Engineering Review Package</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-
-                            {/* Real-time Progress Bar */}
-                            {isGeneratingPackage[item.id] && packageProgress[item.id] && (
-                              <div className="rounded-lg bg-white/90 border border-blue-200 p-2.5 space-y-1.5">
-                                <div className="flex justify-between text-[11px] font-medium text-blue-900">
-                                  <span>{packageProgress[item.id]?.step}</span>
-                                  <span className="font-mono font-bold">{packageProgress[item.id]?.percent}%</span>
-                                </div>
-                                <div className="h-1.5 w-full bg-blue-100 rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full bg-blue-600 transition-all duration-300 rounded-full"
-                                    style={{ width: `${packageProgress[item.id]?.percent}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Package Inventory Breakdown */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                              <div className="rounded-lg bg-white/80 border border-blue-100 p-2">
-                                <div className="text-[10px] text-stone-500 font-medium">01-Transparent-Artwork</div>
-                                <div className="font-bold text-stone-800 flex items-center gap-1 mt-0.5">
-                                  {transparentProofMap[item.id] ? (
-                                    <span className="text-emerald-700">✓ 300 DPI Ready</span>
-                                  ) : (
-                                    <span className="text-stone-600">Auto-generated</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="rounded-lg bg-white/80 border border-blue-100 p-2">
-                                <div className="text-[10px] text-stone-500 font-medium">02-Composite-Preview</div>
-                                <div className="font-bold text-stone-800 flex items-center gap-1 mt-0.5">
-                                  {proofArtworkMap[item.id] ? (
-                                    <span className="text-emerald-700">✓ 300 DPI Ready</span>
-                                  ) : (
-                                    <span className="text-stone-600">Auto-generated</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="rounded-lg bg-white/80 border border-blue-100 p-2">
-                                <div className="text-[10px] text-stone-500 font-medium">03-Original-Artwork</div>
-                                <div className="font-bold text-stone-800 flex items-center gap-1 mt-0.5">
-                                  <span>{originalAssets.length} Photo(s)</span>
-                                </div>
-                              </div>
-
-                              <div className="rounded-lg bg-white/80 border border-blue-100 p-2">
-                                <div className="text-[10px] text-stone-500 font-medium">04 &amp; 05 Manifest &amp; Audit</div>
-                                <div className="font-bold text-stone-800 flex items-center gap-1 mt-0.5">
-                                  <span className="text-blue-700">JSON + Summary</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Prototype Model & Provisional Surface Notice */}
-                            <div className="rounded-lg bg-amber-50/80 border border-amber-200/70 p-2.5 text-[11px] text-amber-900 space-y-1">
-                              <div className="flex items-center gap-1.5 font-bold">
-                                <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
-                                <span>Prototype Model &amp; Provisional Dimensions Notice:</span>
-                              </div>
-                              <ul className="list-disc pl-4 space-y-0.5 text-[10px] text-amber-800">
-                                <li>3D Model: <strong className="font-mono">CALVIN-COMPACT-01 (Development Prototype)</strong> — Not factory approved.</li>
-                                <li>Surface: <strong className="font-mono">{dims.width} × {dims.height} mm (Provisional)</strong> — Subject to factory caliper verification.</li>
-                                <li>Manufacturing Gate: <strong className="font-semibold text-rose-800">LOCKED</strong> — No white-ink separation, CMYK profiles, or CNC cut paths included.</li>
-                              </ul>
-                            </div>
-
-                            {/* Completion / Status Result Banner */}
-                            {packageResult[item.id] && (
-                              <div
-                                className={`rounded-lg p-2.5 text-xs border ${
-                                  packageResult[item.id]?.status === "complete"
-                                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                                    : "bg-amber-50 border-amber-200 text-amber-900"
-                                }`}
-                              >
-                                <div className="flex items-center gap-1.5 font-bold">
-                                  {packageResult[item.id]?.status === "complete" ? (
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                                  ) : (
-                                    <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-                                  )}
-                                  <span>
-                                    {packageResult[item.id]?.status === "complete"
-                                      ? `Complete Engineering Review Package Generated (${packageResult[item.id]?.totalAssetsIncluded} assets included)`
-                                      : `Engineering Review Package Generated with Warnings (${packageResult[item.id]?.missingOriginalAssetsCount} original photo(s) missing or purged from storage)`}
-                                  </span>
-                                </div>
-                                <div className="mt-1 text-[11px] font-mono opacity-80">
-                                  Archive: {packageResult[item.id]?.filename}
-                                </div>
-                              </div>
-                            )}
-
-                            {packageError[item.id] && (
-                              <div className="rounded-lg bg-red-50 border border-red-200 p-2.5 text-xs text-red-900">
-                                ⚠️ Package Generation Failed: {packageError[item.id]}
-                              </div>
-                            )}
-                          </div>
-
-                          <p className="text-[10px] text-amber-900 font-medium">
-                            <strong>Export Safety Notice:</strong> Engineering proofing output is watermarked and strictly restricted to internal technical validation. Production exports remain locked until formal factory manufacturer sign-off.
-                          </p>
                         </div>
 
                         {/* D.2: Original Customer Uploaded Photographs */}
@@ -1976,7 +1599,7 @@ export default function AdminOrderDetailPage({
                                     />
                                     <div className="min-w-0 flex-1">
                                       <p className="truncate text-xs font-bold text-stone-900">{fileName}</p>
-                                      <p className="text-[11px] text-stone-500">{mime} • {fileSize}</p>
+                                      <p className="text-[11px] text-stone-500">{mime} â€¢ {fileSize}</p>
                                       <a
                                         href={assetUrl}
                                         target="_blank"
@@ -2042,7 +1665,7 @@ export default function AdminOrderDetailPage({
                                     </div>
                                     <div>
                                       <span className="text-[10px] uppercase font-bold text-stone-400">Font Size / Weight</span>
-                                      <p className="font-medium text-stone-900">{ti.fontSize} • {ti.fontWeight}</p>
+                                      <p className="font-medium text-stone-900">{ti.fontSize} â€¢ {ti.fontWeight}</p>
                                     </div>
                                     <div>
                                       <span className="text-[10px] uppercase font-bold text-stone-400">Alignment</span>
@@ -2091,7 +1714,7 @@ export default function AdminOrderDetailPage({
                                     const color = (layer.fill as string) || (layer.color as string) || "#000000";
                                     const x = layer.x !== undefined ? Math.round(Number(layer.x)) : "N/A";
                                     const y = layer.y !== undefined ? Math.round(Number(layer.y)) : "N/A";
-                                    const rotation = layer.rotation !== undefined ? `${Math.round(Number(layer.rotation))}°` : "0°";
+                                    const rotation = layer.rotation !== undefined ? `${Math.round(Number(layer.rotation))}Â°` : "0Â°";
 
                                     return (
                                       <tr key={lIdx} className="hover:bg-stone-50/50">
@@ -2122,7 +1745,7 @@ export default function AdminOrderDetailPage({
                                               />
                                             </div>
                                           ) : (
-                                            <span className="text-stone-400">—</span>
+                                            <span className="text-stone-400">â€”</span>
                                           )}
                                         </td>
                                         <td className="px-3 py-2 font-mono text-[11px] text-stone-500">
@@ -2175,7 +1798,7 @@ export default function AdminOrderDetailPage({
                             </div>
                             <div>
                               <span className="text-[10px] uppercase font-bold text-stone-500">Dimensions</span>
-                              <p className="font-bold text-stone-900">{dims.width} × {dims.height} mm</p>
+                              <p className="font-bold text-stone-900">{dims.width} Ã— {dims.height} mm</p>
                               <span className="text-[9px] text-amber-700">(Visual Prototype)</span>
                             </div>
                             <div>
@@ -2225,7 +1848,7 @@ export default function AdminOrderDetailPage({
                                   <div className="flex items-center gap-2">
                                     <Lock className="h-4 w-4 text-amber-700" />
                                     <h5 className="text-xs font-bold uppercase tracking-wider text-amber-950">
-                                      Layer #1 — Protected Official Brand Emblem (CALVIN)
+                                      Layer #1 â€” Protected Official Brand Emblem (CALVIN)
                                     </h5>
                                   </div>
                                   <span className="inline-flex items-center gap-1 rounded bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-950">
@@ -2249,7 +1872,7 @@ export default function AdminOrderDetailPage({
                                     </div>
                                     <div>
                                       <span className="text-[10px] uppercase font-bold text-stone-400">Dimensions</span>
-                                      <p className="font-semibold text-stone-900">120 mm × 30 mm</p>
+                                      <p className="font-semibold text-stone-900">120 mm Ã— 30 mm</p>
                                     </div>
                                     <div>
                                       <span className="text-[10px] uppercase font-bold text-stone-400">Status</span>
@@ -2308,7 +1931,7 @@ export default function AdminOrderDetailPage({
                                           </div>
                                           <div>
                                             <span className="text-[10px] uppercase font-bold text-stone-400">Font Size &amp; Weight</span>
-                                            <p className="font-semibold text-stone-900">{ti.fontSize} • {ti.fontWeight}</p>
+                                            <p className="font-semibold text-stone-900">{ti.fontSize} â€¢ {ti.fontWeight}</p>
                                           </div>
                                           <div>
                                             <span className="text-[10px] uppercase font-bold text-stone-400">Alignment</span>
@@ -2361,14 +1984,14 @@ export default function AdminOrderDetailPage({
                                             <div>
                                               <span className="text-[10px] uppercase font-bold text-stone-400">File Details</span>
                                               <p className="font-bold text-stone-900 truncate">{fileName}</p>
-                                              <p className="text-[11px] text-stone-500">{mime} • {fileSize}</p>
+                                              <p className="text-[11px] text-stone-500">{mime} â€¢ {fileSize}</p>
                                             </div>
                                             <div>
                                               <span className="text-[10px] uppercase font-bold text-stone-400">Crop / Scaling</span>
                                               <p className="font-mono text-[11px] text-stone-700">
-                                                {crop ? `Crop: ${Math.round(crop.width * 100)}% × ${Math.round(crop.height * 100)}%` : "Full Fit (Uncropped)"}
+                                                {crop ? `Crop: ${Math.round(crop.width * 100)}% Ã— ${Math.round(crop.height * 100)}%` : "Full Fit (Uncropped)"}
                                               </p>
-                                              <p className="text-[11px] text-stone-500">Rotation: 0° • Scale: 100%</p>
+                                              <p className="text-[11px] text-stone-500">Rotation: 0Â° â€¢ Scale: 100%</p>
                                             </div>
                                             <div className="flex items-center sm:justify-end">
                                               <a
@@ -2405,7 +2028,7 @@ export default function AdminOrderDetailPage({
                 </div>
                 <div>
                   <h2 className="font-display text-sm font-bold text-stone-900">
-                    Section B — Customer Information &amp; Delivery Destination
+                    Section B â€” Customer Information &amp; Delivery Destination
                   </h2>
                   <p className="text-xs text-stone-500">Shipping, billing contact and dispatch notes</p>
                 </div>
@@ -2540,7 +2163,7 @@ export default function AdminOrderDetailPage({
             {/* Section A: Financial Breakdown */}
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
               <h2 className="font-display text-sm font-bold text-stone-900 border-b border-stone-100 pb-3">
-                Section A — Financial Summary
+                Section A â€” Financial Summary
               </h2>
 
               <div className="mt-4 space-y-3 text-xs">
@@ -2573,7 +2196,7 @@ export default function AdminOrderDetailPage({
                     <span className="font-bold text-stone-900">Total Billed</span>
                     <span className="font-display font-bold text-red-700">{formatINR(Number(order.total_amount))}</span>
                   </div>
-                  <span className="block text-[10px] text-stone-400 mt-0.5">INR (₹) All inclusive</span>
+                  <span className="block text-[10px] text-stone-400 mt-0.5">INR (â‚¹) All inclusive</span>
                 </div>
               </div>
             </div>
@@ -2758,7 +2381,7 @@ export default function AdminOrderDetailPage({
                   )}
                 </h3>
                 <p className="font-mono text-[11px] text-stone-400">
-                  {activeLightboxArtwork.surfaceDimensions.width} × {activeLightboxArtwork.surfaceDimensions.height} mm (Native Aspect 1 : {(activeLightboxArtwork.surfaceDimensions.height / activeLightboxArtwork.surfaceDimensions.width).toFixed(2)}) • {activeLightboxArtwork.resolutionLabel || "Canvas: 1024 × 1670 px"}
+                  {activeLightboxArtwork.surfaceDimensions.width} Ã— {activeLightboxArtwork.surfaceDimensions.height} mm (Native Aspect 1 : {(activeLightboxArtwork.surfaceDimensions.height / activeLightboxArtwork.surfaceDimensions.width).toFixed(2)}) â€¢ {activeLightboxArtwork.resolutionLabel || "Canvas: 1024 Ã— 1670 px"}
                 </p>
               </div>
             </div>
@@ -2865,7 +2488,7 @@ export default function AdminOrderDetailPage({
           {/* Bottom Bar / Engineering Notice */}
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 bg-stone-900/90 px-4 py-2.5 sm:px-6 text-xs text-stone-400 font-mono">
             <div>
-              <span className="font-bold text-amber-400">PROTOTYPE NOTICE:</span> Physical machine dimensions (380 × 620 mm) are factory unverified caliper measurements.
+              <span className="font-bold text-amber-400">PROTOTYPE NOTICE:</span> Physical machine dimensions (380 Ã— 620 mm) are factory unverified caliper measurements.
             </div>
             <div>
               {saveArtifactStatus[activeLightboxArtwork.itemId] && (

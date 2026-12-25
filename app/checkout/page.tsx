@@ -18,6 +18,7 @@ import StorefrontHeader from "@/components/storefront-header";
 import StorefrontFooter from "@/components/storefront-footer";
 import { supabase } from "@/lib/supabase/client";
 import { clearCart, readSavedCart } from "@/lib/cart";
+import { saveDevTestOrder } from "@/lib/dev-test-orders";
 import type { CartItem } from "@/types/cart";
 import { resolveCustomizationAssetUrl } from "@/lib/3d/storage-assets";
 
@@ -74,6 +75,7 @@ export default function CheckoutPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [copiedOrderNumber, setCopiedOrderNumber] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState<OrderResult | null>(null);
   const [form, setForm] = useState(initialForm);
@@ -339,6 +341,64 @@ export default function CheckoutPage() {
     }
   }
 
+  async function handleTestOrder() {
+    if (process.env.NODE_ENV === "production") return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/checkout/test-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ totalAmount: finalPayable }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not create test order.");
+        return;
+      }
+
+      saveDevTestOrder({
+        id: data.orderId,
+        order_number: data.orderNumber,
+        customer_name: form.customerName.trim() || "Local Test Customer",
+        email: form.email.trim() || "test@local.dev",
+        phone: form.phone.trim() || "9999999999",
+        city: form.city.trim() || "Rajkot",
+        state: form.state.trim() || "Gujarat",
+        total_amount: data.totalAmount,
+        currency: "INR",
+        order_status: "pending",
+        payment_status: "unpaid",
+        payment_provider: "dev_test_skipped",
+        created_at: new Date().toISOString(),
+        isTestOrder: true,
+        order_items: items.map((item, idx) => ({
+          id: `${data.orderId}-item-${idx + 1}`,
+          product_id: item.productId,
+          variant_id: item.variantId ?? null,
+          product_name: item.name,
+          sku: item.sku ?? null,
+          variant_name: item.variantName ?? null,
+          unit_price: item.unitPrice,
+          quantity: item.quantity,
+          line_total: item.unitPrice * item.quantity,
+          customisation_details: item.customisationDetails ?? null,
+        })),
+      });
+
+      setOrder({
+        orderId: data.orderId,
+        orderNumber: data.orderNumber,
+        totalAmount: data.totalAmount,
+        message: data.message,
+      });
+    } catch {
+      setError("Failed to place local test order.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   if (loading) {
     return (
       <main className="min-h-screen bg-[#faf8f4] text-stone-900">
@@ -354,76 +414,97 @@ export default function CheckoutPage() {
 
   // 1. Order Confirmation Screen
   if (order) {
+    const isTestOrder = order.orderNumber.startsWith("TEST-LOCAL-");
     return (
-      <main className="min-h-screen bg-[#faf8f4] text-stone-900">
+      <main className="min-h-screen bg-stone-50 text-stone-900">
         <StorefrontHeader />
 
-        <div className="mx-auto flex min-h-[60vh] max-w-7xl items-center justify-center px-5 py-12">
-          <section className="w-full max-w-lg rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-sm sm:p-10">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-              <CheckCircle2 size={36} />
+        <div className="mx-auto flex min-h-[65vh] max-w-4xl items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
+          <section className="w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-6 sm:p-9 shadow-xs">
+            <div className="text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-[#C82026]">
+                <CheckCircle2 size={28} />
+              </div>
+
+              <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.2em] text-[#C82026]">
+                CALVIN AATAMAKER
+              </p>
+
+              <h1 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+                Order Confirmed
+              </h1>
+
+              <p className="mt-1.5 text-sm text-stone-600">
+                Thank you for your order!
+              </p>
             </div>
 
-            <p className="mt-6 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">
-              Order Confirmed
-            </p>
+            {isTestOrder && (
+              <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-left">
+                <p className="text-xs font-bold text-stone-900">
+                  TEST ORDER — Payment Skipped
+                </p>
+                <p className="mt-0.5 text-xs text-stone-600 leading-relaxed">
+                  This is a local development test order. No production database record, inventory change, or payment was created.
+                </p>
+              </div>
+            )}
 
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-              Thank you for your order!
-            </h1>
-
-            <p className="mt-2 text-sm text-stone-600">
-              We have received your order and are preparing it for assembly and shipment.
-            </p>
-
-            <div className="mt-6 rounded-2xl border border-stone-200 bg-[#faf8f4] p-5 text-left">
-              <div className="flex justify-between gap-4 border-b border-stone-200 pb-3 text-sm">
-                <span className="text-stone-500">Order number</span>
-                <strong className="font-mono text-stone-900">{order.orderNumber}</strong>
+            <div className="mt-6 rounded-xl border border-stone-200 bg-white divide-y divide-stone-100">
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm">
+                <span className="text-stone-500">Order Number</span>
+                <div className="flex items-center gap-2">
+                  <strong className="font-mono text-stone-900">{order.orderNumber}</strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(order.orderNumber);
+                      setCopiedOrderNumber(true);
+                      setTimeout(() => setCopiedOrderNumber(false), 2000);
+                    }}
+                    className="rounded-md border border-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700 hover:border-[#C82026] hover:text-[#C82026] transition-colors"
+                  >
+                    {copiedOrderNumber ? "Copied" : "Copy"}
+                  </button>
+                </div>
               </div>
 
-              <div className="flex justify-between gap-4 py-3 text-sm">
-                <span className="text-stone-500">Order total</span>
-                <strong className="text-stone-900">{formatINR(order.totalAmount)}</strong>
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm">
+                <span className="text-stone-500">Order Total</span>
+                <strong className="font-mono text-base font-bold text-stone-900">
+                  {formatINR(order.totalAmount)}
+                </strong>
               </div>
 
-              <div className="flex justify-between gap-4 border-t border-stone-200 pt-3 text-sm">
-                <span className="text-stone-500">Payment status</span>
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm">
+                <span className="text-stone-500">Payment Status</span>
                 <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200">
                   Payment Pending (Development)
                 </span>
               </div>
             </div>
 
-            <p className="mt-4 text-xs leading-5 text-stone-500">
-              {order.message}
-            </p>
+            {!isTestOrder && order.message && (
+              <p className="mt-4 text-center text-xs leading-5 text-stone-500">
+                {order.message}
+              </p>
+            )}
 
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              {isAuthenticated && order.orderId ? (
+            <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Link
+                href="/products"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#C82026] px-6 py-3 text-sm font-semibold text-white hover:bg-[#A61A20] transition-colors"
+              >
+                <span>Continue Shopping</span>
+                <ArrowRight size={16} />
+              </Link>
+
+              {isAuthenticated && !isTestOrder && order.orderId && (
                 <Link
                   href={`/account/orders/${order.orderId}`}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 px-6 py-3 font-semibold text-white hover:bg-red-800 transition"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
                 >
                   View Order Details
-                  <ArrowRight size={16} />
-                </Link>
-              ) : (
-                <Link
-                  href="/products"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 px-6 py-3 font-semibold text-white hover:bg-red-800 transition"
-                >
-                  Continue Shopping
-                  <ArrowRight size={16} />
-                </Link>
-              )}
-
-              {isAuthenticated && (
-                <Link
-                  href="/products"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50 transition"
-                >
-                  Continue Shopping
                 </Link>
               )}
             </div>
@@ -959,11 +1040,22 @@ export default function CheckoutPage() {
 
                 <div className="flex justify-between gap-4 border-t border-stone-200 pt-3 text-base">
                   <span className="font-bold text-stone-900">Total</span>
-                  <strong className="font-bold text-red-700">
+                  <strong className="font-bold text-[#C82026]">
                     {formatINR(finalPayable)}
                   </strong>
                 </div>
               </div>
+
+              {process.env.NODE_ENV !== "production" && (
+                <button
+                  type="button"
+                  disabled={submitting || items.length === 0}
+                  onClick={handleTestOrder}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-stone-400 bg-stone-50 px-4 py-2.5 text-xs font-semibold text-stone-800 hover:border-[#C82026] hover:text-[#C82026] disabled:opacity-50 transition-colors"
+                >
+                  Place Test Order (Payment Skipped)
+                </button>
+              )}
 
               <p className="mt-4 text-xs leading-5 text-stone-500">
                 Authoritative prices and inventory are cryptographically verified by the server during order creation.

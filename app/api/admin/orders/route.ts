@@ -311,7 +311,16 @@ export async function GET(request: Request) {
     }
   }
 
-  const { data, error } = await auth.adminClient
+  const url = new URL(request.url);
+  const page = Math.max(1, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get("pageSize") || "20", 10) || 20));
+  const search = (url.searchParams.get("search") || "").trim();
+  const statusFilter = (url.searchParams.get("status") || "all").trim();
+  const paymentFilter = (url.searchParams.get("paymentStatus") || "all").trim();
+  const dateRange = (url.searchParams.get("dateRange") || "all").trim();
+  const sort = (url.searchParams.get("sort") || "newest").trim();
+
+  let query = auth.adminClient
     .from("orders")
     .select(
       `
@@ -353,9 +362,45 @@ export async function GET(request: Request) {
         customisation_details
       )
     `,
-    )
-    .order("created_at", { ascending: false })
-    .limit(100);
+      { count: "exact" }
+    );
+
+  if (search) {
+    const escaped = search.replace(/[%_,]/g, "");
+    if (escaped) {
+      query = query.or(
+        `order_number.ilike.%${escaped}%,customer_name.ilike.%${escaped}%,email.ilike.%${escaped}%,phone.ilike.%${escaped}%`
+      );
+    }
+  }
+
+  if (statusFilter && statusFilter !== "all") {
+    query = query.eq("order_status", statusFilter);
+  }
+
+  if (paymentFilter && paymentFilter !== "all") {
+    query = query.eq("payment_status", paymentFilter);
+  }
+
+  if (dateRange === "7d" || dateRange === "30d" || dateRange === "90d") {
+    const days = dateRange === "7d" ? 7 : dateRange === "30d" ? 30 : 90;
+    const since = new Date(Date.now() - days * 86400_000).toISOString();
+    query = query.gte("created_at", since);
+  }
+
+  if (sort === "oldest") {
+    query = query.order("created_at", { ascending: true });
+  } else if (sort === "highest") {
+    query = query.order("total_amount", { ascending: false }).order("created_at", { ascending: false });
+  } else if (sort === "lowest") {
+    query = query.order("total_amount", { ascending: true }).order("created_at", { ascending: false });
+  } else {
+    query = query.order("created_at", { ascending: false });
+  }
+
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  const { data, count, error } = await query.range(from, to);
 
   if (error) {
     console.error("Admin order retrieval failed:", error.message);
@@ -363,7 +408,12 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(
-    { orders: data ?? [] },
+    {
+      orders: data ?? [],
+      totalCount: count ?? 0,
+      page,
+      pageSize,
+    },
     {
       headers: {
         "Cache-Control": "private, no-store",
@@ -569,6 +619,8 @@ export async function PATCH(request: Request) {
         .eq("id", orderId)
         .single();
 
+      await auth.adminClient.rpc("release_welcome_claim", { p_order_id: orderId });
+
       return NextResponse.json({
         order: refreshedOrder || { ...existingOrder, order_status: "cancelled" },
         inventoryRestored: !res.already_released,
@@ -677,6 +729,8 @@ export async function PATCH(request: Request) {
         }
       }
     }
+
+    await auth.adminClient.rpc("release_welcome_claim", { p_order_id: orderId });
 
     return NextResponse.json({
       order: cancelledOrder,

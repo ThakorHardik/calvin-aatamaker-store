@@ -106,8 +106,23 @@ export async function POST(request: Request) {
       await admin.rpc("finalize_coupon_for_order", {
         p_order_id: attempt.order_id,
       });
+      await admin.rpc("redeem_welcome_claim", {
+        p_order_id: attempt.order_id,
+      });
+    } else if (eventType === "payment.authorized") {
+      // Late or pending authorization: record authorized state and never release the welcome claim
+      if (attempt.status !== "captured") {
+        await admin
+          .from("payment_attempts")
+          .update({
+            razorpay_payment_id: rzpPaymentId,
+            status: "authorized",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", attempt.id);
+      }
     } else if (eventType === "payment.failed") {
-      // Never overwrite an already captured/paid attempt
+      // Never overwrite an already captured/paid attempt; keep welcome claim reserved for retry
       if (attempt.status !== "captured") {
         await admin
           .from("payment_attempts")
