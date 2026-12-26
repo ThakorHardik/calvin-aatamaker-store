@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles, CheckCircle2 } from "lucide-react";
@@ -576,41 +576,42 @@ export default function HomepageHero({
     setDragDeltaX(0);
   }, [isDragging, dragDeltaX, showNext, showPrevious]);
 
-  const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
-  const [touchDelta, setTouchDelta] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchDeltaRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const suppressClickRef = useRef(false);
 
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
       if (banners.length < 2 || e.touches.length === 0) return;
       const t = e.touches[0];
       setIsDragging(true);
-      setTouchStart({ x: t.clientX, y: t.clientY });
-      setTouchDelta({ x: 0, y: 0 });
-      setSuppressClick(false);
+      touchStartRef.current = { x: t.clientX, y: t.clientY };
+      touchDeltaRef.current = { x: 0, y: 0 };
+      suppressClickRef.current = false;
     },
     [banners.length],
   );
 
   const handleTouchMove = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
-      if (!touchStart || e.touches.length === 0) return;
+      if (!touchStartRef.current || e.touches.length === 0) return;
       const t = e.touches[0];
-      const dx = t.clientX - touchStart.x;
-      const dy = t.clientY - touchStart.y;
-      setTouchDelta({ x: dx, y: dy });
+      const dx = t.clientX - touchStartRef.current.x;
+      const dy = t.clientY - touchStartRef.current.y;
+      touchDeltaRef.current = { x: dx, y: dy };
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
-        setSuppressClick(true);
+        suppressClickRef.current = true;
       }
     },
-    [touchStart],
+    [],
   );
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
-      if (!touchStart) return;
+      if (!touchStartRef.current) return;
       const t = e.changedTouches[0];
-      const dx = t ? t.clientX - touchStart.x : touchDelta.x;
-      const dy = t ? t.clientY - touchStart.y : touchDelta.y;
+      const dx = t ? t.clientX - touchStartRef.current.x : touchDeltaRef.current.x;
+      const dy = t ? t.clientY - touchStartRef.current.y : touchDeltaRef.current.y;
       if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
         if (dx < 0) {
           showNext();
@@ -619,23 +620,24 @@ export default function HomepageHero({
         }
       }
       setIsDragging(false);
-      setTouchStart(null);
-      setTouchDelta({ x: 0, y: 0 });
+      touchStartRef.current = null;
+      touchDeltaRef.current = { x: 0, y: 0 };
     },
-    [touchStart, touchDelta, showNext, showPrevious],
+    [showNext, showPrevious],
   );
 
   const handleTouchCancel = useCallback(() => {
     setIsDragging(false);
-    setTouchStart(null);
-    setTouchDelta({ x: 0, y: 0 });
+    touchStartRef.current = null;
+    touchDeltaRef.current = { x: 0, y: 0 };
   }, []);
 
   const handleClickCapture = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    if (suppressClick) {
+    if (suppressClick || suppressClickRef.current) {
       e.preventDefault();
       e.stopPropagation();
       setSuppressClick(false);
+      suppressClickRef.current = false;
     }
   }, [suppressClick]);
 
