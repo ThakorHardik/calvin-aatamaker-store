@@ -501,18 +501,36 @@ export default function HomepageHero({
     void loadBanners();
   }, [loadBanners, initialBanners]);
 
-  // Autoplay timer if running in carousel mode with multiple banners
+  // Autoplay & drag/swipe state
+  const [isHovered, setIsHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStartX, setDragStartX] = useState<number | null>(null);
+  const [dragDeltaX, setDragDeltaX] = useState(0);
+  const [suppressClick, setSuppressClick] = useState(false);
+  const [isTabVisible, setIsTabVisible] = useState(true);
+
+  useEffect(() => {
+    const onVis = () => setIsTabVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  // Autoplay timer (5s) if running in carousel mode with multiple banners
   useEffect(() => {
     if (heroConfig.mode !== "carousel" || banners.length < 2) return;
-    const current = banners[activeIndex];
-    const duration = current ? Math.min(30, Math.max(3, current.display_seconds || 6)) * 1000 : 5000;
+    if (isHovered || isDragging || !isTabVisible) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
     const timer = window.setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % banners.length);
       setMediaFailed(false);
-    }, duration);
+    }, 5000);
 
     return () => window.clearTimeout(timer);
-  }, [activeIndex, banners, heroConfig.mode]);
+  }, [activeIndex, banners.length, heroConfig.mode, isHovered, isDragging, isTabVisible]);
 
   const showPrevious = useCallback(() => {
     if (banners.length < 2) return;
@@ -525,6 +543,46 @@ export default function HomepageHero({
     setActiveIndex((prev) => (prev + 1) % banners.length);
     setMediaFailed(false);
   }, [banners.length]);
+
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (banners.length < 2) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    setIsDragging(true);
+    setDragStartX(e.clientX);
+    setDragDeltaX(0);
+    setSuppressClick(false);
+  }, [banners.length]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (!isDragging || dragStartX === null) return;
+    const delta = e.clientX - dragStartX;
+    setDragDeltaX(delta);
+    if (Math.abs(delta) > 8) {
+      setSuppressClick(true);
+    }
+  }, [isDragging, dragStartX]);
+
+  const handlePointerEnd = useCallback(() => {
+    if (!isDragging) return;
+    if (Math.abs(dragDeltaX) > 40) {
+      if (dragDeltaX < 0) {
+        showNext();
+      } else {
+        showPrevious();
+      }
+    }
+    setIsDragging(false);
+    setDragStartX(null);
+    setDragDeltaX(0);
+  }, [isDragging, dragDeltaX, showNext, showPrevious]);
+
+  const handleClickCapture = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    if (suppressClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      setSuppressClick(false);
+    }
+  }, [suppressClick]);
 
   // Class helper for section height
   const heightClass = useMemo(() => {
@@ -1096,25 +1154,6 @@ export default function HomepageHero({
                   />
                 ))}
               </div>
-
-              <div className={styles.counterAndArrows}>
-                <button
-                  className={styles.arrowButton}
-                  type="button"
-                  onClick={showPrevious}
-                  aria-label="Previous promotion"
-                >
-                  <ArrowLeft size={16} />
-                </button>
-                <button
-                  className={styles.arrowButton}
-                  type="button"
-                  onClick={showNext}
-                  aria-label="Next promotion"
-                >
-                  <ArrowRight size={16} />
-                </button>
-              </div>
             </div>
           )}
         </section>
@@ -1123,7 +1162,17 @@ export default function HomepageHero({
 
     // Default Fallback Layout (Preserves 100% backward compatibility for uncustomized slides)
     return (
-      <section className={`${styles.hero} ${heightClass}`} aria-label="Featured Promotions">
+      <section
+        className={`${styles.hero} ${heightClass} select-none touch-pan-y`}
+        aria-label="Featured Promotions"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onClickCapture={handleClickCapture}
+      >
         <div className={styles.mediaLayer}>
           {!mediaFailed && (
             <BannerMedia
@@ -1194,15 +1243,6 @@ export default function HomepageHero({
                   }}
                 />
               ))}
-            </div>
-
-            <div className={styles.counterAndArrows}>
-              <button className={styles.arrowButton} type="button" onClick={showPrevious} aria-label="Previous promotion">
-                <ArrowLeft size={16} />
-              </button>
-              <button className={styles.arrowButton} type="button" onClick={showNext} aria-label="Next promotion">
-                <ArrowRight size={16} />
-              </button>
             </div>
           </div>
         )}
