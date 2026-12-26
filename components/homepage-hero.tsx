@@ -576,6 +576,61 @@ export default function HomepageHero({
     setDragDeltaX(0);
   }, [isDragging, dragDeltaX, showNext, showPrevious]);
 
+  const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
+  const [touchDelta, setTouchDelta] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLElement>) => {
+      if (banners.length < 2 || e.touches.length === 0) return;
+      const t = e.touches[0];
+      setIsDragging(true);
+      setTouchStart({ x: t.clientX, y: t.clientY });
+      setTouchDelta({ x: 0, y: 0 });
+      setSuppressClick(false);
+    },
+    [banners.length],
+  );
+
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLElement>) => {
+      if (!touchStart || e.touches.length === 0) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touchStart.x;
+      const dy = t.clientY - touchStart.y;
+      setTouchDelta({ x: dx, y: dy });
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        setSuppressClick(true);
+      }
+    },
+    [touchStart],
+  );
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLElement>) => {
+      if (!touchStart) return;
+      const t = e.changedTouches[0];
+      const dx = t ? t.clientX - touchStart.x : touchDelta.x;
+      const dy = t ? t.clientY - touchStart.y : touchDelta.y;
+      if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0) {
+          showNext();
+        } else {
+          showPrevious();
+        }
+      }
+      setIsDragging(false);
+      setTouchStart(null);
+      setTouchDelta({ x: 0, y: 0 });
+    },
+    [touchStart, touchDelta, showNext, showPrevious],
+  );
+
+  const handleTouchCancel = useCallback(() => {
+    setIsDragging(false);
+    setTouchStart(null);
+    setTouchDelta({ x: 0, y: 0 });
+  }, []);
+
   const handleClickCapture = useCallback((e: React.MouseEvent<HTMLElement>) => {
     if (suppressClick) {
       e.preventDefault();
@@ -790,8 +845,19 @@ export default function HomepageHero({
 
       return (
         <section
-          className={`${styles.hero} ${slideHeightClass}`}
+          className={`${styles.hero} ${slideHeightClass} select-none touch-pan-y`}
           aria-label="Featured Promotions"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchCancel}
+          onClickCapture={handleClickCapture}
           style={{
             backgroundColor: design.backgroundColor || "#fdfbf7",
             ...(design.height === "custom" && design.customHeightPx
@@ -1171,6 +1237,10 @@ export default function HomepageHero({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         onClickCapture={handleClickCapture}
       >
         <div className={styles.mediaLayer}>
